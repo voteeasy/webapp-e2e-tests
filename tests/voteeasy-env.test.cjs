@@ -185,6 +185,18 @@ test('login types credentials literally and never asserts or logs the password',
     assert.ok(!h.calls.some((call) => call.method === 'should' && call.args.includes('fake{password}')))
 })
 
+test('password entry re-queries the input and verifies it without exposing the value', () => {
+    const h = harness()
+    h.helper.typePassword('#password', 'fake-secret')
+    assert.deepEqual(h.calls.map((call) => call.method), ['get', 'clear', 'get', 'type', 'get', 'should'])
+    for (const call of h.calls.filter((call) => ['get', 'clear', 'type'].includes(call.method))) {
+        const options = call.method === 'clear' ? call.args[0] : call.args[1]
+        assert.equal(options.log, false)
+    }
+    assert.equal(typeof h.calls.at(-1).args[0], 'function')
+    assert.ok(!h.calls.some((call) => call.method === 'should' && call.args.includes('fake-secret')))
+})
+
 test('login checks actual success and explicitly supports expected failures', () => {
     const h = harness()
     h.helper.login('http://fake.invalid', 'fake-tenant', 'fake-user', 'fake-password')
@@ -200,7 +212,11 @@ test('organisation creation waits for its request and scopes deletion to its own
     const h = harness()
     h.helper.createTenant('http://fake.invalid', 'unique-test-tenant', 'fake-password')
     assert.ok(h.calls.some((call) => call.method === 'intercept' && call.args[0] === 'POST'))
-    assert.ok(h.calls.some((call) => call.method === 'wait' && call.args[0] === '@createTenant'))
+    const requestWait = h.calls.findIndex((call) => call.method === 'wait' && call.args[0] === '@createTenant')
+    assert.ok(requestWait >= 0)
+    assert.equal(h.calls[requestWait + 1].method, 'wait')
+    assert.equal(h.calls[requestWait + 1].args[0], 5000)
+    assert.equal(h.calls[requestWait + 1].args[1].log, false)
     assert.ok(h.calls.some((call) => call.method === 'get' && call.args[0] === 'tr[data-cy="unique-test-tenant"]'))
     h.calls.length = 0
     h.helper.deleteTenant('http://fake.invalid', 'unique-test-tenant')

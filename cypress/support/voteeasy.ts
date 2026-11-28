@@ -30,10 +30,17 @@ export function voteEasyIt<K extends keyof VoteEasyEnv>(
 }
 
 export const UI_TIMEOUT = 15_000
+const TENANT_CREATION_SETTLING_TIME = 5_000
 export type TenantAdminEnv = Pick<VoteEasyEnv, 'app_url' | 'tenant_admin_tenant' | 'tenant_admin_user' | 'tenant_admin_pw'>
 
 export function typePassword(selector: string, password: string): void {
-    cy.get(selector).clear().type(password, { log: false, parseSpecialCharSequences: false })
+    cy.get(selector, { log: false }).clear({ log: false })
+    // Re-query after clearing: form scripts may replace or update the input.
+    cy.get(selector, { log: false }).type(password, { log: false, parseSpecialCharSequences: false })
+    cy.get(selector, { log: false }).should(($input) => {
+        // Compare booleans so a failed assertion never prints the password.
+        expect($input.val() === password, 'password field contains the intended value').to.eq(true)
+    })
 }
 
 export function assertLoggedIn(appUrl: string): void {
@@ -79,10 +86,10 @@ export function createTenant(appUrl: string, name: string, password: string): vo
     cy.intercept('POST', '**/settings/tenant/add*').as('createTenant')
     cy.get('input[type="submit"]').click()
     cy.wait('@createTenant', { timeout: UI_TIMEOUT })
+    // Allow newly created credentials to become available before any logout or login.
+    cy.wait(TENANT_CREATION_SETTLING_TIME, { log: false })
     cy.contains('Die neue Organisation mit Adminnutzer wurde erfolgreich initialisiert.', { timeout: UI_TIMEOUT })
     tenantRow(name).should('be.visible')
-    // The local app can return success before new credentials are available to login.
-    cy.wait(2000, { log: false })
 }
 
 export function deleteTenant(appUrl: string, name: string): void {
