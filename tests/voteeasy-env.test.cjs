@@ -114,6 +114,8 @@ function harness(values = {}) {
         URLSearchParams,
         describe: (_, define) => define(),
         it: (title, run) => tests.push({ title, run }),
+        beforeEach: () => {},
+        afterEach: () => {},
         cy: new Proxy({}, {
             get: (_, method) => method === 'env'
                 ? (keys, options) => {
@@ -183,6 +185,42 @@ test('login types credentials literally and never asserts or logs the password',
     assert.ok(!h.calls.some((call) => call.method === 'should' && call.args.includes('fake{password}')))
 })
 
+test('login checks actual success and explicitly supports expected failures', () => {
+    const h = harness()
+    h.helper.login('http://fake.invalid', 'fake-tenant', 'fake-user', 'fake-password')
+    assert.ok(h.calls.some((call) => call.method === 'location' && call.args[0] === 'pathname'))
+    assert.ok(h.calls.some((call) => call.method === 'get' && call.args[0] === '#logout'))
+    const negative = harness()
+    negative.helper.login('http://fake.invalid', 'fake-tenant', 'fake-user', 'fake-password', 'failure')
+    assert.ok(negative.calls.some((call) => call.method === 'should' && call.args.includes('/login?error')))
+    assert.ok(!negative.calls.some((call) => call.method === 'get' && call.args[0] === '#logout'))
+})
+
+test('organisation creation waits for its request and scopes deletion to its own row', () => {
+    const h = harness()
+    h.helper.createTenant('http://fake.invalid', 'unique-test-tenant', 'fake-password')
+    assert.ok(h.calls.some((call) => call.method === 'intercept' && call.args[0] === 'POST'))
+    assert.ok(h.calls.some((call) => call.method === 'wait' && call.args[0] === '@createTenant'))
+    assert.ok(h.calls.some((call) => call.method === 'get' && call.args[0] === 'tr[data-cy="unique-test-tenant"]'))
+    h.calls.length = 0
+    h.helper.deleteTenant('http://fake.invalid', 'unique-test-tenant')
+    assert.ok(h.calls.some((call) => call.method === 'get' && call.args[0] === 'tr[data-cy="unique-test-tenant"]'))
+    assert.ok(h.calls.some((call) => call.method === 'within'))
+})
+
+test('token registration uses literal secret input and checks expected redemption failure', () => {
+    const h = harness()
+    h.helper.registerToken('http://fake.invalid', 'fake-token', 'fake{password}', 'failure')
+    const passwords = h.calls.filter((call) => call.method === 'type' && call.args[0] === 'fake{password}')
+    assert.equal(passwords.length, 2)
+    passwords.forEach((call) => {
+        assert.equal(call.args[1].log, false)
+        assert.equal(call.args[1].parseSpecialCharSequences, false)
+    })
+    assert.ok(h.calls.some((call) => call.method === 'contains'
+        && call.args[0] === 'Der Benutzername ist ungültig oder wurde bereits eingelöst.'))
+})
+
 test('URL login checks the home path without requiring a language query parameter', () => {
     for (const [appUrl, homePath] of [
         ['http://fake.invalid', '/'],
@@ -201,7 +239,8 @@ test('URL login checks the home path without requiring a language query paramete
         h.pending.shift()()
         const locationIndex = h.calls.findIndex((call) => call.method === 'location')
         assert.ok(locationIndex >= 0)
-        assert.deepEqual(Array.from(h.calls[locationIndex].args), ['pathname'])
+        assert.equal(h.calls[locationIndex].args[0], 'pathname')
+        assert.equal(h.calls[locationIndex].args[1].timeout, 15000)
         assert.equal(h.calls[locationIndex + 1].method, 'should')
         assert.deepEqual(Array.from(h.calls[locationIndex + 1].args), ['eq', homePath])
         assert.ok(!h.calls.some((call) => call.method === 'should' && call.args.includes('/?lang=de')))

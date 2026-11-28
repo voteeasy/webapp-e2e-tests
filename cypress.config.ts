@@ -8,6 +8,7 @@ export default defineConfig({
   video: true,
   watchForFileChanges: false,
   e2e: {
+    supportFile: 'cypress/support/e2e.ts',
     setupNodeEvents(_on, config) {
       if (!existsSync(join(config.projectRoot, 'cypress.env.json'))) {
         console.warn(

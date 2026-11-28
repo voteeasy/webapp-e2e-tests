@@ -1,4 +1,4 @@
-import { login, voteEasyIt } from '../../support/voteeasy'
+import { login, logout, voteEasyIt } from '../../support/voteeasy'
 
 describe('VoteEasy Gathering+VoteProposal+Vote workflow as admin user', () => {
     voteEasyIt('Perform gathering and voting workflow as admin user',
@@ -7,7 +7,7 @@ describe('VoteEasy Gathering+VoteProposal+Vote workflow as admin user', () => {
         login(env.app_url, env.tenant, env.admin_user, env.admin_pw)
         cy.url().should('contain', '/?lang=de')
 
-        // 2. Create gathering; start with a fresh database without participation.
+        // 2. Create a gathering specific to this run.
         const gatheringTitle = '' + new Date()
         cy.visit(env.app_url + '/gatherings/?lang=de')
         cy.get('a[href*="gatherings/new"]').click()
@@ -19,7 +19,7 @@ describe('VoteEasy Gathering+VoteProposal+Vote workflow as admin user', () => {
 
         // 3. Add VoteProposal to created gathering
         const voteProposalName = 'VP1' + Date.now()
-        cy.get('a[class^="btn btn-success"]').last().click()
+        cy.contains('tr', gatheringTitle).find('a.btn-success').click()
         cy.url().should('include', '/votings/proposals/add/')
         cy.get('#itemofagenda').type('Top1').should('have.value', 'Top1').click()
         cy.get('#name').type(voteProposalName).should('have.value', voteProposalName).click()
@@ -86,9 +86,8 @@ describe('VoteEasy Gathering+VoteProposal+Vote workflow as admin user', () => {
 
         // 10. Remove gathering and logout
         cy.visit(env.app_url + '/gatherings/?lang=de')
-        cy.get('button[class^="btn btn-danger"]').last().click()
-        cy.get('#logout').click()
-        cy.url().should('contain', env.app_url)
-        cy.url().should('contain', '/login')
+        cy.contains('tr', gatheringTitle).find('button.btn-danger').click()
+        cy.contains('tr', gatheringTitle).should('not.exist')
+        logout()
     })
 })

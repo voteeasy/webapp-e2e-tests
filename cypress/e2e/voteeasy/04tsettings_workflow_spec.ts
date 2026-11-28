@@ -1,4 +1,4 @@
-import { login, voteEasyIt } from '../../support/voteeasy'
+import { cleanupTenantsAfterEach, createTenant, deleteTenant, invitationToken, login, loginAsTenantAdmin, logout, registerToken, voteEasyIt } from '../../support/voteeasy'
 
 describe('VoteEasy Tenant-specific settings administration workflow as tenant admin user', () => {
     // Test-specific tenant; these credentials are created by the test itself.
@@ -13,15 +13,14 @@ describe('VoteEasy Tenant-specific settings administration workflow as tenant ad
     const alphanumericSetting = 'a setting may contain spaces'
     const alphanumericKey = ('tsettings.property.alphanumeric' + tenantName).slice(0, 99)
 
+    cleanupTenantsAfterEach(() => [tenantName])
+
     voteEasyIt('Perform tenant settings workflow for ' + tenantName,
         ['app_url', 'tenant_admin_tenant', 'tenant_admin_user', 'tenant_admin_pw', 'tenant_admin_tenant_name'], (env) => {
-        const loginAsSuperAdmin = () => login(env.app_url, env.tenant_admin_tenant, env.tenant_admin_user, env.tenant_admin_pw)
+        const loginAsSuperAdmin = () => loginAsTenantAdmin(env)
 
         // 1. Login as superadmin
         loginAsSuperAdmin()
-        cy.url().should('contain', '/?lang=de')
-        cy.contains('Admin')
-        cy.get('i[style="color:firebrick;"][class="fas fa-blind"]').should('exist')
 
         // 2. Superadmin tenant must not have settings
         cy.visit(env.app_url + '/tsettings/properties/?lang=de')
@@ -34,20 +33,9 @@ describe('VoteEasy Tenant-specific settings administration workflow as tenant ad
         cy.contains('Datentyp')
         cy.contains('Erstellt am')
 
-        // 3. Create new tenant
-        cy.visit(env.app_url + '/settings/tenant/?lang=de')
-        cy.contains('Organisationen verwalten')
-        cy.contains('Neue Organisation')
-        cy.get('a[href*="/settings/tenant/add"]').click()
-        cy.contains('Neue Organisation anlegen')
-        cy.get('#name').type(tenantName).should('have.value', tenantName).click()
-        cy.get('#password').type(tenantPw, { log: false }).click()
-        cy.get('input[type="submit"]').click()
-        cy.contains('Die neue Organisation mit Adminnutzer wurde erfolgreich initialisiert.')
-        cy.url().should('include', '/settings/tenant/')
-        cy.get('#logout').click()
-        cy.log('Settling after logout to prevent local test failures on fast machines as data has not been flushed.')
-        cy.wait(2000)
+        // 3. Create new tenant and wait for the completed request and tenant row.
+        createTenant(env.app_url, tenantName, tenantPw)
+        logout()
 
         // 4. Login as newly created tenant admin
         cy.log('Login as new tenant admin')
@@ -61,7 +49,7 @@ describe('VoteEasy Tenant-specific settings administration workflow as tenant ad
         cy.contains('Derzeit gibt es keine spezifischen Einstellungen.')
         // Organisation admins can view their settings, but mustn't manage them.
         cy.get('a[href*="/tsettings/properties/add/"]').should('not.exist')
-        cy.get('#logout').click()
+        logout()
 
         // 6. Manage settings as the superadmin, selecting only the intended tenant.
         loginAsSuperAdmin()
@@ -139,7 +127,7 @@ describe('VoteEasy Tenant-specific settings administration workflow as tenant ad
         cy.contains('tbody tr', adminSettingKey.toLowerCase()).should('not.exist')
 
         // 9. The organisation admin sees the values but no deletion controls.
-        cy.get('#logout').click()
+        logout()
         login(env.app_url, tenantName, tenantName + '-admin', tenantPw)
         cy.visit(env.app_url + '/tsettings/properties/?lang=de')
         cy.get('tbody tr[data-cy]').should('have.length', 3)
@@ -147,15 +135,9 @@ describe('VoteEasy Tenant-specific settings administration workflow as tenant ad
         cy.contains('button', 'Einstellung löschen').should('not.exist')
 
         // Create a regular user in this organisation to check access restrictions.
-        cy.visit(env.app_url + '/settings/invitation/?lang=de')
-        cy.get('span[data-cy="tkn"]').first().invoke('text').then((token) => {
-            cy.get('#logout').click()
-            cy.visit(env.app_url + '/register?lang=de')
-            cy.get('#token').type(token)
-            cy.get('#password').type(tenantPw, { log: false })
-            cy.get('#passwordAgain').type(tenantPw, { log: false }).blur()
-            cy.get('#register').should('not.be.disabled').click()
-            cy.contains('Dein Benutzerzugang wurde erfolgreich angelegt.').should('be.visible')
+        invitationToken(env.app_url).then((token) => {
+            logout()
+            registerToken(env.app_url, token, tenantPw)
             login(env.app_url, tenantName, token, tenantPw)
             cy.get('#logout').should('be.visible')
             cy.request({ url: env.app_url + '/tsettings/properties/', failOnStatusCode: false })
@@ -164,7 +146,7 @@ describe('VoteEasy Tenant-specific settings administration workflow as tenant ad
             cy.contains('Unauthorized/403').should('be.visible')
             cy.get('tbody tr[data-cy]').should('not.exist')
             cy.visit(env.app_url + '?lang=de')
-            cy.get('#logout').click()
+            logout()
         })
 
         // 10. Delete only the UUID setting and verify the remaining values and usage.
@@ -186,15 +168,7 @@ describe('VoteEasy Tenant-specific settings administration workflow as tenant ad
         })
 
         // 11. Remove only the organisation created by this test.
-        cy.visit(env.app_url + '/settings/tenant/?lang=de')
-        cy.get(`tr[data-cy="${tenantName}"]`).within(() => {
-            cy.get('button.btn-outline-danger').click()
-            cy.get('.modal').should('be.visible')
-            cy.contains('button', 'Ja, sofort löschen').click()
-        })
-        cy.contains('Die Organisation wurde unwiderbringlich entfernt.').should('be.visible')
-        cy.get(`tr[data-cy="${tenantName}"]`).should('not.exist')
-        cy.get('#logout').click()
-        cy.url().should('include', '/login')
+        deleteTenant(env.app_url, tenantName)
+        logout()
     })
 })

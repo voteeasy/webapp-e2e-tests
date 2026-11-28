@@ -1,136 +1,76 @@
-import { login, voteEasyIt } from '../../support/voteeasy'
+import { cleanupTenantsAfterEach, createTenant, deleteTenant, invitationToken, login, loginAsTenantAdmin, logout, registerToken, toggleTenant, typePassword, voteEasyIt } from '../../support/voteeasy'
 
 describe('VoteEasy Tenant administration workflow as tenant admin user', () => {
+    let createdTenant: string | undefined
+    cleanupTenantsAfterEach(() => createdTenant ? [createdTenant] : [])
+
     voteEasyIt('Perform tenant administration workflow as tenant admin user',
         ['app_url', 'tenant_admin_tenant', 'tenant_admin_user', 'tenant_admin_pw', 'tenant_admin_tenant_name'], (env) => {
         const tenantPw = 'enemenepopel'
-        const tenantName = ('' + new Date().toLocaleString('en-us')).slice(0, 90).trim()
-        const newPassword = (tenantPw + tenantPw).slice(0, 18).trim()
-        const loginAsTenantAdmin = () => login(env.app_url, env.tenant_admin_tenant, env.tenant_admin_user, env.tenant_admin_pw)
+        const tenantName = 'tadmin' + Date.now()
+        const newPassword = (tenantPw + tenantPw).slice(0, 18)
+        createdTenant = tenantName
 
-        // 1. Login and verify superadmin role
-        loginAsTenantAdmin()
-        cy.contains('Admin')
-        cy.get('i[style="color:firebrick;"][class="fas fa-blind"]').should('exist')
+        // 1. Login as superadmin.
+        loginAsTenantAdmin(env)
 
-        // 2. Create a new tenant
-        cy.visit(env.app_url + '/settings/tenant/?lang=de')
-        cy.contains('Organisationen verwalten')
-        cy.contains('Neue Organisation')
-        cy.get('a[href*="/settings/tenant/add"]').click()
-        cy.contains('Neue Organisation anlegen')
-        cy.get('#name').type(tenantName).should('have.value', tenantName).click()
-        cy.get('#password').type(tenantPw, { log: false }).click()
-        cy.get('input[type="submit"]').click()
-        cy.contains('Die neue Organisation mit Adminnutzer wurde erfolgreich initialisiert.')
-        cy.url().should('include', '/settings/tenant/')
-        cy.get('#logout').click()
+        // 2. Create a separate organisation.
+        createTenant(env.app_url, tenantName, tenantPw)
+        logout()
 
-        // 3. Login as the newly created tenant's admin
+        // 3. Login as the newly created organisation's admin.
         login(env.app_url, tenantName, tenantName + '-admin', tenantPw)
-        cy.wait(2000)
 
-        // 4. Change display name and password
+        // 4. Change the display name and verify the new password in a fresh session.
         cy.visit(env.app_url + '/settings/changeName?lang=de')
-        cy.contains('Änderung Ihres Benutzers')
         cy.contains('Ändere Deinen Anzeigenamen')
-        cy.get('#name').clear().type('tenantName').click()
+        cy.get('#name').clear().type('tenantName')
         cy.get('input[type="submit"]').click()
-        cy.contains('tenantName')
         cy.contains('Ihr Benutzername wurde angepasst.')
         cy.visit(env.app_url + '?lang=de')
         cy.contains('Eingeloggt als: ' + tenantName + '-admin / tenantName')
         cy.visit(env.app_url + '/settings/changePassword?lang=de')
-        cy.contains('Änderung Ihres Benutzers')
         cy.contains('Passwort ändern')
-        cy.get('#password').clear().type(newPassword, { log: false }).click()
-        cy.get('#passwordAgain').clear().type(newPassword, { log: false }).click()
-        cy.get('input').first().focus()
+        typePassword('#password', newPassword)
+        typePassword('#passwordAgain', newPassword)
+        cy.get('#passwordAgain').blur()
         cy.get('input[type="submit"]').click()
         cy.contains('Sie haben Ihr Passwort erfolgreich verändert und können dies beim nächsten Login verwenden.')
-
-        // Verify the changed password in a new login, not just the existing session.
-        cy.get('#logout').click()
-        cy.get('#login').should('be.visible')
+        logout()
         login(env.app_url, tenantName, tenantName + '-admin', newPassword)
-        cy.get('#logout').should('be.visible')
         cy.contains('Eingeloggt als: ' + tenantName + '-admin / tenantName').should('be.visible')
 
-        // 5. Generate and redeem an invitation token
-        cy.visit(env.app_url + '/settings/invitation/?lang=de')
-        cy.contains('Neue Benutzernamen wurden angelegt.')
-        cy.get('span[data-cy="tkn"]').first().invoke('text').then((tokenForTenant) => {
-            cy.get('#logout').click()
-            cy.visit(env.app_url + '/register?lang=de')
-            cy.get('#token').type(tokenForTenant).should('have.value', tokenForTenant).click()
-            cy.get('#password').type(tenantPw, { log: false }).click()
-            cy.get('#passwordAgain').type(tenantPw, { log: false }).click()
-            cy.get('input').first().focus()
-            cy.get('#register').click()
-            cy.contains('Dein Benutzerzugang wurde erfolgreich angelegt.')
-
-            // Token cannot be redeemed twice
-            cy.visit(env.app_url + '/register?lang=de')
-            cy.get('#token').type(tokenForTenant).should('have.value', tokenForTenant).click()
-            cy.get('#password').type(tenantPw, { log: false }).click()
-            cy.get('#passwordAgain').type(tenantPw, { log: false }).click()
-            cy.get('input').first().focus()
-            cy.get('button[type="submit"]').click()
-            cy.contains('Der Benutzername ist ungültig oder wurde bereits eingelöst.')
-            cy.contains('Es konnte keine Registrierung durchgeführt werden. Bitte überprüfen Sie Ihre Eingaben')
-
-            cy.visit(env.app_url + '/login?lang=de')
-            cy.get('#organisation').type(tenantName).click()
-            cy.get('#username').type(tokenForTenant).click()
-            cy.get('#password').type(tenantPw, { log: false }).click()
-            cy.get('#login').click()
-            cy.contains(' Eingeloggt als: ' + tokenForTenant + ' / n/a')
-            cy.get('#logout').click()
+        // 5. Generate an invitation, redeem once, reject reuse and verify user login.
+        invitationToken(env.app_url).then((token) => {
+            logout()
+            registerToken(env.app_url, token, tenantPw)
+            registerToken(env.app_url, token, tenantPw, 'failure')
+            login(env.app_url, tenantName, token, tenantPw)
+            cy.contains('Eingeloggt als: ' + token + ' / n/a')
+            logout()
         })
 
-        // 6. Deactivate the created tenant
-        loginAsTenantAdmin()
-        cy.contains('Admin')
-        cy.get('i[style="color:firebrick;"][class="fas fa-blind"]').should('exist')
-        cy.visit(env.app_url + '/settings/tenant/?lang=de')
-        cy.url().should('include', '/settings/tenant/')
-        cy.get('tr[data-cy="' + tenantName + '"]').within(() => {
-            cy.get('button[class="btn btn-outline-secondary border-0"]').click({ force: true })
-        })
+        // 6. Deactivate only the organisation created by this test.
+        loginAsTenantAdmin(env)
+        toggleTenant(env.app_url, tenantName)
         cy.contains('Die Organisation wurde deaktiviert.')
 
-        // 7. The configured master tenant is protected
-        cy.get('tr[data-cy="' + env.tenant_admin_tenant_name + '"]').within(() => {
-            cy.get('button[class="btn btn-outline-secondary border-0"]').click({ force: true })
-        })
+        // 7. Verify that the configured master organisation is protected.
+        toggleTenant(env.app_url, env.tenant_admin_tenant_name)
         cy.contains('Diese Organisation ist geschützt. Operation nicht erlaubt.')
 
-        // 8. Login to a deactivated tenant fails even with the valid new password
-        cy.get('#logout').click()
-        login(env.app_url, tenantName, tenantName + '-admin', newPassword)
-        cy.url().should('contain', '/login?error')
-        cy.contains('Invalide Zugangsdaten')
+        // 8. Reject login to the deactivated organisation with its valid new password.
+        logout()
+        login(env.app_url, tenantName, tenantName + '-admin', newPassword, 'failure')
 
-        // 9. Remove the newly created tenant
-        loginAsTenantAdmin()
-        cy.contains('Admin')
-        cy.get('i[style="color:firebrick;"][class="fas fa-blind"]').should('exist')
-        cy.visit(env.app_url + '/settings/tenant/?lang=de')
-        cy.url().should('include', '/settings/tenant/')
-        cy.get('tr[data-cy="' + tenantName + '"]').within(() => {
-            cy.get('button[class="btn btn-outline-danger"]').click({ force: true })
-            cy.wait(500)
-            cy.contains('Ja, sofort löschen').click({ force: true })
-        })
-        cy.contains('Die Organisation wurde unwiderbringlich entfernt.')
-        cy.url().should('include', '/settings/tenant/')
-        cy.contains(tenantName).should('not.exist')
+        // 9. Remove only the organisation created by this test.
+        loginAsTenantAdmin(env)
+        deleteTenant(env.app_url, tenantName)
 
-        // 10. Overdue menu has no entries
+        // 10. Verify that the removed organisation is absent from the overdue list.
+        // Other runs may have left overdue organisations; only this tenant must be absent.
         cy.visit(env.app_url + '/settings/tenant/overdue?lang=de')
-        cy.contains('Es existieren derzeit keine Organisationen.')
-        cy.get('#logout').click()
-        cy.url().should('contain', env.app_url)
-        cy.url().should('contain', '/login')
+        cy.get(`tr[data-cy="${tenantName}"]`).should('not.exist')
+        logout()
     })
 })

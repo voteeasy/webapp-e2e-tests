@@ -71,8 +71,15 @@ npx cypress run --browser chrome
 ## Running a single test
 
 The application and local configuration must be prepared as described above.
-Use a dedicated test instance with a freshly initialised database for each run;
-database preparation is handled outside this project, not before each test.
+Use a dedicated test instance. Tests must support repeated runs against the
+existing database without a reset between runs; database preparation is handled
+outside this project.
+
+The VoteEasy specs and Cypress support files use TypeScript. Shared workflows
+in `cypress/support/voteeasy.ts` handle login/logout, organisation creation and
+deletion, token registration and cleanup after failed tests. Creation and
+registration retain a shared settling period for the local application's delayed
+credential availability; successful login is checked explicitly.
 
 To run just one **spec file**, use `--spec`:
 

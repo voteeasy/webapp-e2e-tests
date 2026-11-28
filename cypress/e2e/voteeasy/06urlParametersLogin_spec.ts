@@ -1,4 +1,4 @@
-import { voteEasyIt } from '../../support/voteeasy'
+import { assertLoggedIn, logout, voteEasyIt } from '../../support/voteeasy'
 
 describe('VoteEasy Login as regular user via URL parameters test', () => {
     voteEasyIt('Perform login/logout as regular user via URL parameters',
@@ -17,11 +17,8 @@ describe('VoteEasy Login as regular user via URL parameters test', () => {
             expect($input.val() === env.regular_pw, 'password is prefilled').to.eq(true)
         }).click()
         cy.get('#login').click()
-        cy.url().should('contain', env.app_url)
-        // Successful login may drop the language query parameter on redirect.
-        const homePath = new URL(env.app_url.replace(/\/$/, '') + '/').pathname
-        cy.location('pathname').should('eq', homePath)
-        cy.get('#logout').click()
+        assertLoggedIn(env.app_url)
+        logout()
         cy.url().should('contain', '/login?success')
     })
 
