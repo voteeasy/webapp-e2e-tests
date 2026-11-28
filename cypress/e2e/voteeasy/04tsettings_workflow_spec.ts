@@ -15,10 +15,10 @@ describe('VoteEasy Tenant-specific settings administration workflow as tenant ad
 
     voteEasyIt('Perform tenant settings workflow for ' + tenantName,
         ['app_url', 'tenant_admin_tenant', 'tenant_admin_user', 'tenant_admin_pw', 'tenant_admin_tenant_name'], (env) => {
-        const loginAsTenantAdmin = () => login(env.app_url, env.tenant_admin_tenant, env.tenant_admin_user, env.tenant_admin_pw)
+        const loginAsSuperAdmin = () => login(env.app_url, env.tenant_admin_tenant, env.tenant_admin_user, env.tenant_admin_pw)
 
         // 1. Login as superadmin
-        loginAsTenantAdmin()
+        loginAsSuperAdmin()
         cy.url().should('contain', '/?lang=de')
         cy.contains('Admin')
         cy.get('i[style="color:firebrick;"][class="fas fa-blind"]').should('exist')
@@ -46,12 +46,13 @@ describe('VoteEasy Tenant-specific settings administration workflow as tenant ad
         cy.contains('Die neue Organisation mit Adminnutzer wurde erfolgreich initialisiert.')
         cy.url().should('include', '/settings/tenant/')
         cy.get('#logout').click()
-        cy.log('Settling after logout to prevent local test failures on fast machines.')
-        cy.wait(1000)
+        cy.log('Settling after logout to prevent local test failures on fast machines as data has not been flushed.')
+        cy.wait(2000)
 
         // 4. Login as newly created tenant admin
         cy.log('Login as new tenant admin')
         login(env.app_url, tenantName, tenantName + '-admin', tenantPw)
+        cy.contains('Eingeloggt als: ' + tenantName + '-admin / ' + tenantName)
 
         // 5. Open settings and verify that the new tenant has no settings yet
         cy.visit(env.app_url + '/tsettings/properties/?lang=de')
@@ -63,7 +64,7 @@ describe('VoteEasy Tenant-specific settings administration workflow as tenant ad
         cy.get('#logout').click()
 
         // 6. Manage settings as the superadmin, selecting only the intended tenant.
-        loginAsTenantAdmin()
+        loginAsSuperAdmin()
         const openSettingsForm = (name: string) => {
             cy.visit(env.app_url + '/settings/tenant/?lang=de')
             cy.get(`tr[data-cy="${name}"]`).within(() => {
@@ -167,7 +168,7 @@ describe('VoteEasy Tenant-specific settings administration workflow as tenant ad
         })
 
         // 10. Delete only the UUID setting and verify the remaining values and usage.
-        loginAsTenantAdmin()
+        loginAsSuperAdmin()
         openTenantSettings()
         cy.get(`tr[data-cy="${uuidKey}"]`).within(() => {
             cy.contains('button', 'Einstellung löschen').click()
