@@ -1,14 +1,39 @@
-import { login, logout, voteEasyIt } from '../../support/voteeasy'
+import { login, logout, VoteEasyEnv, voteEasyIt } from '../../support/voteeasy'
 
 describe('VoteEasy Gathering+VoteProposal+Vote workflow as admin user', () => {
+    let createdGathering: string | undefined
+    afterEach(() => {
+        if (!createdGathering) return
+        const name = createdGathering
+        cy.env<Pick<VoteEasyEnv, 'app_url' | 'tenant' | 'admin_user' | 'admin_pw'>>(
+            ['app_url', 'tenant', 'admin_user', 'admin_pw'], { log: false },
+        ).then((env) => {
+            cy.clearCookies()
+            login(env.app_url, env.tenant, env.admin_user, env.admin_pw)
+            cy.visit(env.app_url + '/gatherings/?lang=de')
+            cy.get('body').then(($body) => {
+                if ($body.find('tbody tr').toArray().some((row) => row.textContent?.includes(name))) {
+                    cy.contains('tbody tr', name).find('form[action*="/gatherings/delete/"] button').click()
+                    cy.contains('tbody tr', name).should('not.exist')
+                }
+            })
+            logout()
+        })
+    })
+
     voteEasyIt('Perform gathering and voting workflow as admin user',
         ['app_url', 'tenant', 'admin_user', 'admin_pw'], (env) => {
+        const gatheringTitle = 'E2E gathering ' + Date.now()
+        const voteProposalName = 'VP1' + Date.now()
+        createdGathering = gatheringTitle
+        const gatheringRow = () => cy.contains('tbody tr', gatheringTitle)
+        const proposalRow = () => cy.get(`tr[data-cy="${voteProposalName}"]`)
+
         // 1. Login as admin user
         login(env.app_url, env.tenant, env.admin_user, env.admin_pw)
         cy.url().should('contain', '/?lang=de')
 
         // 2. Create a gathering specific to this run.
-        const gatheringTitle = '' + new Date()
         cy.visit(env.app_url + '/gatherings/?lang=de')
         cy.get('a[href*="gatherings/new"]').click()
         cy.url().should('eq', env.app_url + '/gatherings/new')
@@ -18,8 +43,7 @@ describe('VoteEasy Gathering+VoteProposal+Vote workflow as admin user', () => {
         cy.url().should('contain', '/gatherings/')
 
         // 3. Add VoteProposal to created gathering
-        const voteProposalName = 'VP1' + Date.now()
-        cy.contains('tr', gatheringTitle).find('a.btn-success').click()
+        gatheringRow().find('a[href*="/votings/proposals/add/"]').click()
         cy.url().should('include', '/votings/proposals/add/')
         cy.get('#itemofagenda').type('Top1').should('have.value', 'Top1').click()
         cy.get('#name').type(voteProposalName).should('have.value', voteProposalName).click()
@@ -31,35 +55,36 @@ describe('VoteEasy Gathering+VoteProposal+Vote workflow as admin user', () => {
         cy.contains('Beschlussvorschlag wurde angelegt.')
 
         // 4. Show voting options
-        cy.contains('Zeige Beschlussvorschläge')
-        cy.get('a[class^="btn btn-primary"][href*="votings/proposals/"]').click()
-        cy.contains('J')
-        cy.contains('N')
-        cy.contains('Enthaltung')
+        cy.contains('h1', gatheringTitle)
+        cy.get('a.btn-primary[href*="/votings/proposals/"]').click()
+        proposalRow().within(() => {
+            cy.contains('li', 'J')
+            cy.contains('li', 'N')
+            cy.contains('li', 'Enthaltung')
+        })
         cy.url().should('include', '/votings/proposals/')
 
         // 5. Start vote
-        cy.contains('Starte Abstimmung')
-        cy.contains('Beende Abstimmung').should('not.exist')
-        cy.get('a[class^="btn btn-warning"][href*="votings/proposals/startVoting"]').last().click({ force: true })
+        proposalRow().contains('Beende Abstimmung').should('not.exist')
+        // The commands column can be clipped by the responsive table.
+        proposalRow().find('a[href*="/votings/proposals/startVoting/"]').click({ force: true })
         cy.contains('Die Abstimmung hat begonnen')
 
         // 6. Voting requires participation
-        cy.contains('Stimm ab')
-        cy.get('a[class^="btn btn-primary"][href*="votings/vote"]').last().click()
+        proposalRow().find('a[href*="/votings/vote/"]').click()
         cy.contains('Bevor abgestimmt werden kann, muss einem Meeting beigetreten werden.')
         cy.url().should('include', '/gatherings/')
 
         // 7. Participate and vote
-        cy.get('button[class^="btn btn-secondary"]').last().click()
+        gatheringRow().find('form[action*="/participation/participate/"] button').click()
         cy.contains('Sie nehmen jetzt am Meeting teil.')
         cy.url().should('include', '/gatherings/participate/')
-        cy.get('a[class^="btn btn-primary"][href*="votings/proposals"]').first().click()
-        cy.url().should('include', '/votings/proposals')
-        cy.contains('Stimm ab')
-        // TODO: select the correct meeting rather than the last one.
-        cy.get('a[class^="btn btn-primary"][href*="votings/vote"]').last().click()
+        cy.contains('h1', gatheringTitle)
+        cy.get('a.btn-primary[href*="/votings/proposals/"]').click()
+        cy.url().should('include', '/votings/proposals/')
+        proposalRow().find('a[href*="/votings/vote/"]').click()
         cy.url().should('include', '/votings/vote/')
+        cy.contains('h3', voteProposalName)
 
         // 8. Browser validation prevents an empty vote
         cy.get("input[class='btn btn-primary ml-2']").click()
@@ -72,22 +97,23 @@ describe('VoteEasy Gathering+VoteProposal+Vote workflow as admin user', () => {
         cy.url().should('include', '/votings/proposals/')
 
         // 9. End vote and show results
-        cy.contains('Beende Abstimmung')
-        cy.get('a[class^="btn btn-warning"][href*="votings/proposals/endVoting"]').last().click({ force: true })
+        proposalRow().find('a[href*="/votings/proposals/endVoting/"]').click({ force: true })
         cy.contains('Die Abstimmung wurde beendet')
-        cy.get('a[class^="btn btn-info"][href*="votes/proposal"]').last().click()
+        proposalRow().find('a[href*="/votes/proposal/"]').click()
         cy.url().should('include', '/votes/proposal/')
-        cy.contains('Abgegebene Stimmen für VP1')
-        cy.contains('Enthaltung')
+        cy.contains('h2', 'Abgegebene Stimmen für ' + voteProposalName)
+        cy.contains('tbody tr', gatheringTitle).contains('Enthaltung')
         cy.get('a[class^="nav-link"][href*="/votes/"]').click()
         cy.url().should('include', '/votes/')
-        cy.contains('Enthaltung')
-        cy.contains('VP1')
+        cy.contains('tbody tr', voteProposalName).within(() => {
+            cy.contains(gatheringTitle)
+            cy.contains('Enthaltung')
+        })
 
         // 10. Remove gathering and logout
         cy.visit(env.app_url + '/gatherings/?lang=de')
-        cy.contains('tr', gatheringTitle).find('button.btn-danger').click()
-        cy.contains('tr', gatheringTitle).should('not.exist')
+        gatheringRow().find('form[action*="/gatherings/delete/"] button').click()
+        gatheringRow().should('not.exist')
         logout()
     })
 })

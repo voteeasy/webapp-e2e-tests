@@ -313,6 +313,28 @@ test('tenant administration logs out and verifies login with the changed passwor
     }
 })
 
+test('gathering workflow selects its own meeting and proposal instead of list positions', () => {
+    const h = harness({ app_url: 'http://fake.invalid', tenant: 'fake-tenant', admin_user: 'fake-admin', admin_pw: 'fake-password' })
+    h.load('cypress/e2e/voteeasy/01admin_gathering_spec.js')
+    h.tests[0].run()
+    h.pending.shift()()
+    const title = h.calls.find((call) => call.method === 'type' && call.args[0].startsWith('E2E gathering ')).args[0]
+    const proposal = h.calls.find((call) => call.method === 'type' && call.args[0].startsWith('VP1')).args[0]
+    assert.ok(!h.calls.some((call) => ['first', 'last'].includes(call.method)))
+    const participation = h.calls.findIndex((call) => call.method === 'find'
+        && call.args[0] === 'form[action*="/participation/participate/"] button')
+    assert.deepEqual(Array.from(h.calls[participation - 1].args), ['tbody tr', title])
+    for (const action of ['startVoting', 'endVoting']) {
+        const index = h.calls.findIndex((call) => call.method === 'find'
+            && call.args[0] === `a[href*="/votings/proposals/${action}/"]`)
+        assert.equal(h.calls[index - 1].args[0], `tr[data-cy="${proposal}"]`)
+    }
+    const votes = h.calls.filter((call, index) => call.method === 'find'
+        && call.args[0] === 'a[href*="/votings/vote/"]'
+        && h.calls[index - 1].args[0] === `tr[data-cy="${proposal}"]`)
+    assert.equal(votes.length, 2)
+})
+
 test('all VoteEasy tests load declared keys without environment access during registration', () => {
     const keys = [
         'app_url', 'tenant', 'regular_user', 'regular_pw', 'admin_user', 'admin_pw',
