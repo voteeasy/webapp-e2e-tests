@@ -29,7 +29,7 @@ export function voteEasyIt<K extends keyof VoteEasyEnv>(
     })
 }
 
-export const UI_TIMEOUT = 15_000
+export const UI_TIMEOUT = 5_000
 export type TenantAdminEnv = Pick<VoteEasyEnv, 'app_url' | 'tenant_admin_tenant' | 'tenant_admin_user' | 'tenant_admin_pw'>
 
 export function typePassword(selector: string, password: string): void {
