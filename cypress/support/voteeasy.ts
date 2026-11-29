@@ -163,7 +163,8 @@ export function joinMeeting(appUrl: string, meetingId: string): void {
 
 export function castVote(appUrl: string, proposalId: string, option: string): void {
     cy.visit(appUrl + '/votings/vote/' + proposalId)
-    cy.get(`input[type="radio"][value="${option}"]`).check()
+    cy.get('input[type="radio"]').filter((_, input) => input.getAttribute('value') === option)
+        .should('have.length', 1).check()
     cy.get('input[type="submit"]').click()
 }
 

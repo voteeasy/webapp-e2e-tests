@@ -25,6 +25,8 @@ describe('VoteEasy Gathering+VoteProposal+Vote workflow as admin user', () => {
         ['app_url', 'tenant', 'admin_user', 'admin_pw'], (env) => {
         const gatheringTitle = 'E2E gathering ' + Date.now()
         const voteProposalName = 'VP1' + Date.now()
+        const agendaItem = 'Top 1, Finanzbericht / Budget \\ Rückfragen & Ausblick'
+        const abstention = 'Enthaltung, keine Zustimmung / offen \\ Rückfrage'
         createdGathering = gatheringTitle
         const gatheringRow = () => cy.contains('tbody tr', gatheringTitle)
         const proposalRow = () => cy.get(`tr[data-cy="${voteProposalName}"]`)
@@ -43,16 +45,18 @@ describe('VoteEasy Gathering+VoteProposal+Vote workflow as admin user', () => {
         cy.url().should('contain', '/gatherings/')
 
         // 3. Add VoteProposal to created gathering
+        // Issue #30: preserve commas, slashes and backslashes in the agenda item and voting option.
         gatheringRow().find('a[href*="/votings/proposals/add/"]').click()
         cy.url().should('include', '/votings/proposals/add/')
-        cy.get('#itemofagenda').type('Top1').should('have.value', 'Top1').click()
+        cy.get('#itemofagenda').type(agendaItem).should('have.value', agendaItem).click()
         cy.get('#name').type(voteProposalName).should('have.value', voteProposalName).click()
         cy.get('input[id="options[0]"]').type('J').should('have.value', 'J').click()
         cy.get('input[id="options[1]"]').type('N').should('have.value', 'N').click()
-        cy.get('input[id="options[2]"]').type('Enthaltung').should('have.value', 'Enthaltung').click()
+        cy.get('input[id="options[2]"]').type(abstention).should('have.value', abstention).click()
         cy.get("input[class='btn btn-primary ml-2']").click()
         cy.url().should('include', '/gatherings/participate/')
         cy.contains('Beschlussvorschlag wurde angelegt.')
+        cy.contains('li', agendaItem + ': ' + voteProposalName)
 
         // 4. Show voting options
         cy.contains('h1', gatheringTitle)
@@ -60,7 +64,8 @@ describe('VoteEasy Gathering+VoteProposal+Vote workflow as admin user', () => {
         proposalRow().within(() => {
             cy.contains('li', 'J')
             cy.contains('li', 'N')
-            cy.contains('li', 'Enthaltung')
+            cy.get('td').eq(0).should('have.text', agendaItem + ': ' + voteProposalName)
+            cy.contains('li', abstention).should('have.text', abstention)
         })
         cy.url().should('include', '/votings/proposals/')
 
@@ -91,7 +96,8 @@ describe('VoteEasy Gathering+VoteProposal+Vote workflow as admin user', () => {
         cy.log('Verifying browser validation prevents empty submit')
         cy.get('input:invalid').should('have.length', 3)
         cy.url().should('include', '/votings/vote/')
-        cy.get('input[type="radio"][value="Enthaltung"]').check()
+        cy.get('input[type="radio"]').filter((_, input) => input.getAttribute('value') === abstention)
+            .should('have.length', 1).check()
         cy.get("input[class='btn btn-primary ml-2']").click()
         cy.contains('Ihre Stimme wurde erfolgreich abgegeben.')
         cy.url().should('include', '/votings/proposals/')
@@ -102,12 +108,12 @@ describe('VoteEasy Gathering+VoteProposal+Vote workflow as admin user', () => {
         proposalRow().find('a[href*="/votes/proposal/"]').click()
         cy.url().should('include', '/votes/proposal/')
         cy.contains('h2', 'Abgegebene Stimmen für ' + voteProposalName)
-        cy.contains('tbody tr', gatheringTitle).contains('Enthaltung')
+        cy.contains('tbody tr', gatheringTitle).contains('li', abstention).should('have.text', abstention)
         cy.get('a[class^="nav-link"][href*="/votes/"]').click()
         cy.url().should('include', '/votes/')
         cy.contains('tbody tr', voteProposalName).within(() => {
             cy.contains(gatheringTitle)
-            cy.contains('Enthaltung')
+            cy.contains('li', abstention).should('have.text', abstention)
         })
 
         // 10. Remove gathering and logout

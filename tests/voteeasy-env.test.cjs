@@ -322,6 +322,13 @@ test('gathering workflow selects its own meeting and proposal instead of list po
     const title = h.calls.find((call) => call.method === 'type' && call.args[0].startsWith('E2E gathering ')).args[0]
     const proposal = h.calls.find((call) => call.method === 'type' && call.args[0].startsWith('VP1')).args[0]
     assert.ok(!h.calls.some((call) => ['first', 'last'].includes(call.method)))
+    const agenda = h.calls.find((call) => call.method === 'type' && call.args[0].startsWith('Top 1,')).args[0]
+    const option = h.calls.find((call) => call.method === 'type' && call.args[0].startsWith('Enthaltung,')).args[0]
+    for (const value of [agenda, option]) {
+        assert.ok(value.includes(','))
+        assert.ok(value.includes('/'))
+        assert.ok(value.includes('\\'))
+    }
     const participation = h.calls.findIndex((call) => call.method === 'find'
         && call.args[0] === 'form[action*="/participation/participate/"] button')
     assert.deepEqual(Array.from(h.calls[participation - 1].args), ['tbody tr', title])
@@ -366,6 +373,14 @@ test('shared proposal helper explicitly configures anonymity and excludes admin 
         assert.equal(h.calls[index + 1].method, action)
     }
     assert.ok(h.calls.some((call) => call.method === 'visit' && call.args[0] === 'http://fake.invalid/votings/proposals/add/fake-meeting'))
+})
+
+test('voting helper selects option values without interpolating punctuation into CSS', () => {
+    const h = harness()
+    h.helper.castVote('http://fake.invalid', 'fake-proposal', 'Comma, slash / backslash \\')
+    assert.ok(h.calls.some((call) => call.method === 'get' && call.args[0] === 'input[type="radio"]'))
+    assert.ok(h.calls.some((call) => call.method === 'filter' && typeof call.args[0] === 'function'))
+    assert.ok(!h.calls.some((call) => call.method === 'get' && call.args[0].includes('[value=')))
 })
 
 test('invitation statistics count usable, redeemed and disabled tokens separately', () => {
