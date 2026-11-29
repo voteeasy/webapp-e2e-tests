@@ -77,9 +77,10 @@ outside this project.
 
 The VoteEasy specs and Cypress support files use TypeScript. Shared workflows
 in `cypress/support/voteeasy.ts` handle login/logout, organisation creation and
-deletion, token registration and cleanup after failed tests. Creation and
-registration retain a shared settling period for the local application's delayed
-credential availability; successful login is checked explicitly.
+deletion, token registration and cleanup after failed tests. Creation waits for
+the HTTP response and the visible organisation row, rather than a fixed delay;
+successful registration and login are checked explicitly. Spec 09 deliberately
+uses organisation names containing `13` to cover the former login-separator bug.
 
 To run just one **spec file**, use `--spec`:
 

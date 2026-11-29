@@ -40,6 +40,11 @@ describe('VoteEasy Tenant administration workflow as tenant admin user', () => {
         login(env.app_url, tenantName, tenantName + '-admin', newPassword)
         cy.contains('Eingeloggt als: ' + tenantName + '-admin / tenantName').should('be.visible')
 
+        // The old password must no longer authenticate after the change.
+        logout()
+        login(env.app_url, tenantName, tenantName + '-admin', tenantPw, 'failure')
+        login(env.app_url, tenantName, tenantName + '-admin', newPassword)
+
         // 5. Generate an invitation, redeem once, reject reuse and verify user login.
         invitationToken(env.app_url).then((token) => {
             logout()

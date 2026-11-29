@@ -30,7 +30,6 @@ export function voteEasyIt<K extends keyof VoteEasyEnv>(
 }
 
 export const UI_TIMEOUT = 15_000
-const TENANT_CREATION_SETTLING_TIME = 5_000
 export type TenantAdminEnv = Pick<VoteEasyEnv, 'app_url' | 'tenant_admin_tenant' | 'tenant_admin_user' | 'tenant_admin_pw'>
 
 export function typePassword(selector: string, password: string): void {
@@ -86,8 +85,6 @@ export function createTenant(appUrl: string, name: string, password: string): vo
     cy.intercept('POST', '**/settings/tenant/add*').as('createTenant')
     cy.get('input[type="submit"]').click()
     cy.wait('@createTenant', { timeout: UI_TIMEOUT })
-    // Allow newly created credentials to become available before any logout or login.
-    cy.wait(TENANT_CREATION_SETTLING_TIME, { log: false })
     cy.contains('Die neue Organisation mit Adminnutzer wurde erfolgreich initialisiert.', { timeout: UI_TIMEOUT })
     tenantRow(name).should('be.visible')
 }
@@ -128,6 +125,53 @@ export function toggleTenant(appUrl: string, name: string): void {
     tenantRow(name).find('button[data-cy="toggle"]').click()
 }
 
+export const tenantAdminKeys = ['app_url', 'tenant_admin_tenant', 'tenant_admin_user', 'tenant_admin_pw'] as const
+
+export function createTestTenant(env: TenantAdminEnv, name: string, password: string): void {
+    loginAsTenantAdmin(env)
+    createTenant(env.app_url, name, password)
+    logout()
+    login(env.app_url, name, name + '-admin', password)
+}
+
+export function createMeeting(appUrl: string, title: string): Cypress.Chainable<string> {
+    cy.visit(appUrl + '/gatherings/new')
+    cy.get('#name').type(title)
+    cy.get('#newGathering').click()
+    return cy.contains('tbody tr', title).find('a[href*="/votings/proposals/add/"]')
+        .invoke('attr', 'href').then((href) => new URL(href!, appUrl).pathname.split('/').pop()!)
+}
+
+export function createProposal(appUrl: string, meetingId: string, title: string,
+    options: { anonymous?: boolean; adminVoting?: boolean } = {}): Cypress.Chainable<string> {
+    cy.visit(appUrl + '/votings/proposals/add/' + meetingId)
+    cy.get('#name').type(title)
+    cy.get('#isAnonymized')[options.anonymous ? 'check' : 'uncheck']()
+    cy.get('#isAdminAllowedToVote')[options.adminVoting === false ? 'uncheck' : 'check']()
+    ;['Ja', 'Nein', 'Enthaltung'].forEach((value, index) => cy.get(`input[id="options[${index}]"]`).type(value))
+    cy.get('input[type="submit"]').click()
+    cy.contains('Beschlussvorschlag wurde angelegt.')
+    cy.visit(appUrl + '/votings/proposals/' + meetingId)
+    return cy.get(`tr[data-cy="${title}"] .sr-only`).invoke('text').then((id) => id.trim())
+}
+
+export function joinMeeting(appUrl: string, meetingId: string): void {
+    cy.visit(appUrl + '/gatherings/?lang=de')
+    cy.get(`form[action$="/participation/participate/${meetingId}"] button`).click()
+    cy.contains('Sie nehmen jetzt am Meeting teil.')
+}
+
+export function castVote(appUrl: string, proposalId: string, option: string): void {
+    cy.visit(appUrl + '/votings/vote/' + proposalId)
+    cy.get(`input[type="radio"][value="${option}"]`).check()
+    cy.get('input[type="submit"]').click()
+}
+
+export function assertInvitationStats(usable: number, redeemed: number, disabled: number): void {
+    cy.get('span[data-cy="tkn"]').should('have.length', usable + redeemed + disabled)
+    cy.contains(`nutzbar: ${usable} - bereits eingelöst: ${redeemed} - deaktiviert: ${disabled}`).should('be.visible')
+}
+
 export function invitationToken(appUrl: string): Cypress.Chainable<string> {
     cy.visit(appUrl + '/settings/invitation/?lang=de')
     return cy.get('span[data-cy="tkn"]').first().invoke('text').then((text) => text.trim())
@@ -142,8 +186,6 @@ export function registerToken(appUrl: string, token: string, password: string, e
     cy.get('#register').should('not.be.disabled').click()
     if (expected === 'success') {
         cy.contains('Dein Benutzerzugang wurde erfolgreich angelegt.', { timeout: UI_TIMEOUT }).should('be.visible')
-        // Use the same settling period as organisation creation before a new login.
-        cy.wait(2000, { log: false })
     } else {
         cy.contains('Der Benutzername ist ungültig oder wurde bereits eingelöst.').should('be.visible')
         cy.contains('Es konnte keine Registrierung durchgeführt werden. Bitte überprüfen Sie Ihre Eingaben').should('be.visible')

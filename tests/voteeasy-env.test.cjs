@@ -214,9 +214,8 @@ test('organisation creation waits for its request and scopes deletion to its own
     assert.ok(h.calls.some((call) => call.method === 'intercept' && call.args[0] === 'POST'))
     const requestWait = h.calls.findIndex((call) => call.method === 'wait' && call.args[0] === '@createTenant')
     assert.ok(requestWait >= 0)
-    assert.equal(h.calls[requestWait + 1].method, 'wait')
-    assert.equal(h.calls[requestWait + 1].args[0], 5000)
-    assert.equal(h.calls[requestWait + 1].args[1].log, false)
+    assert.equal(h.calls[requestWait + 1].method, 'contains')
+    assert.ok(!h.calls.some((call) => call.method === 'wait' && typeof call.args[0] === 'number'))
     assert.ok(h.calls.some((call) => call.method === 'get' && call.args[0] === 'tr[data-cy="unique-test-tenant"]'))
     h.calls.length = 0
     h.helper.deleteTenant('http://fake.invalid', 'unique-test-tenant')
@@ -295,7 +294,9 @@ test('tenant administration logs out and verifies login with the changed passwor
         assert.equal(relogin[2].args[0], '#login')
         assert.deepEqual(Array.from(relogin[3].args), ['be.visible'])
         const loginTypes = relogin.filter((call) => call.method === 'type')
-        assert.deepEqual(loginTypes.map((call) => call.args[0]), [tenantName, tenantName + '-admin', newPassword])
+        assert.deepEqual(loginTypes.slice(0, 3).map((call) => call.args[0]), [tenantName, tenantName + '-admin', newPassword])
+        assert.equal(loginTypes.length, 9)
+        assert.deepEqual(loginTypes.slice(6).map((call) => call.args[0]), [tenantName, tenantName + '-admin', newPassword])
         assert.equal(loginTypes[2].args[1].log, false)
         const identityIndex = relogin.findIndex((call) => call.method === 'contains'
             && call.args[0] === 'Eingeloggt als: ' + tenantName + '-admin / tenantName')
@@ -357,6 +358,23 @@ test('invitation settings configure eleven numeric tenant-wide tokens before gen
     assert.ok(h.calls.some((call) => call.method === 'get' && call.args[0] === 'tr[data-cy="usertoken.count.max"]'))
 })
 
+test('shared proposal helper explicitly configures anonymity and excludes admin voting', () => {
+    const h = harness()
+    h.helper.createProposal('http://fake.invalid', 'fake-meeting', 'fake-proposal', { anonymous: true, adminVoting: false })
+    for (const [selector, action] of [['#isAnonymized', 'check'], ['#isAdminAllowedToVote', 'uncheck']]) {
+        const index = h.calls.findIndex((call) => call.method === 'get' && call.args[0] === selector)
+        assert.equal(h.calls[index + 1].method, action)
+    }
+    assert.ok(h.calls.some((call) => call.method === 'visit' && call.args[0] === 'http://fake.invalid/votings/proposals/add/fake-meeting'))
+})
+
+test('invitation statistics count usable, redeemed and disabled tokens separately', () => {
+    const h = harness()
+    h.helper.assertInvitationStats(49, 0, 1)
+    assert.ok(h.calls.some((call) => call.method === 'should' && call.args[0] === 'have.length' && call.args[1] === 50))
+    assert.ok(h.calls.some((call) => call.method === 'contains' && call.args[0] === 'nutzbar: 49 - bereits eingelöst: 0 - deaktiviert: 1'))
+})
+
 test('all VoteEasy tests load declared keys without environment access during registration', () => {
     const keys = [
         'app_url', 'tenant', 'regular_user', 'regular_pw', 'admin_user', 'admin_pw',
@@ -369,9 +387,9 @@ test('all VoteEasy tests load declared keys without environment access during re
     values.tenant = 'Fake Tenant & Co'
     const h = harness(values)
     const specs = fs.readdirSync(path.join(output, 'cypress/e2e/voteeasy'))
-    assert.equal(specs.length, 9)
+    assert.equal(specs.length, 14)
     specs.forEach((spec) => h.load('cypress/e2e/voteeasy/' + spec))
-    assert.equal(h.tests.length, 22)
+    assert.equal(h.tests.length, 29)
     assert.equal(h.calls.length, 0)
     for (const registered of h.tests) {
         assert.ok(!Object.values(values).some((value) => registered.title.includes(value)))
