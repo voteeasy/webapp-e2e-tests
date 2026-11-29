@@ -103,6 +103,26 @@ export function deleteTenant(appUrl: string, name: string): void {
     tenantRow(name).should('not.exist')
 }
 
+export type SettingType = 'UUID' | 'NUMERIC' | 'ALPHANUMERIC'
+
+export function openTenantSettingForm(appUrl: string, tenantName: string): void {
+    cy.visit(appUrl + '/settings/tenant/?lang=de')
+    tenantRow(tenantName).within(() => {
+        cy.contains('button', 'Neue Einstellung').click()
+    })
+    cy.url().should('include', '/tsettings/properties/add/')
+    cy.get('input[name="tenantName"]').should('have.value', tenantName)
+}
+
+export function saveTenantSetting(appUrl: string, key: string, value: string, type: SettingType): void {
+    cy.get('#key').type(key).should('have.value', key)
+    cy.get('#value').type(value).should('have.value', value)
+    cy.get('#type').select(type)
+    cy.get('#scope').select('TENANT')
+    cy.get('input[type="submit"]').should('have.value', 'Einstellung abspeichern').click()
+    cy.url().should('include', appUrl).and('include', '/settings/tenant/')
+}
+
 export function toggleTenant(appUrl: string, name: string): void {
     cy.visit(appUrl + '/settings/tenant/?lang=de')
     tenantRow(name).find('button[data-cy="toggle"]').click()

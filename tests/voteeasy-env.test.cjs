@@ -335,6 +335,28 @@ test('gathering workflow selects its own meeting and proposal instead of list po
     assert.equal(votes.length, 2)
 })
 
+test('invitation settings configure eleven numeric tenant-wide tokens before generation', () => {
+    const h = harness({
+        app_url: 'http://fake.invalid', tenant_admin_tenant: 'fake-master',
+        tenant_admin_user: 'fake-admin', tenant_admin_pw: 'fake-password',
+    })
+    h.load('cypress/e2e/voteeasy/05tsettings_invitation_workflow_spec.js')
+    h.tests[0].run()
+    h.pending.shift()()
+    const key = h.calls.findIndex((call) => call.method === 'type' && call.args[0] === 'usertoken.count.max')
+    const invitations = h.calls.findIndex((call) => call.method === 'visit' && call.args[0].includes('/settings/invitation/'))
+    assert.ok(key >= 0 && invitations > key)
+    const setting = h.calls.slice(key, invitations)
+    assert.ok(setting.some((call) => call.method === 'type' && call.args[0] === '11'))
+    assert.ok(setting.some((call) => call.method === 'select' && call.args[0] === 'NUMERIC'))
+    assert.ok(setting.some((call) => call.method === 'select' && call.args[0] === 'TENANT'))
+    assert.equal(h.calls.filter((call) => call.method === 'should'
+        && call.args[0] === 'have.length' && call.args[1] === 11).length, 2)
+    assert.equal(h.calls.filter((call) => call.method === 'contains'
+        && call.args[0] === 'nutzbar: 11 - bereits eingelöst: 0 - deaktiviert: 0').length, 2)
+    assert.ok(h.calls.some((call) => call.method === 'get' && call.args[0] === 'tr[data-cy="usertoken.count.max"]'))
+})
+
 test('all VoteEasy tests load declared keys without environment access during registration', () => {
     const keys = [
         'app_url', 'tenant', 'regular_user', 'regular_pw', 'admin_user', 'admin_pw',

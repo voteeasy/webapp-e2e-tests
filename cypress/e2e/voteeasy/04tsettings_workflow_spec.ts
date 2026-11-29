@@ -1,4 +1,4 @@
-import { cleanupTenantsAfterEach, createTenant, deleteTenant, invitationToken, login, loginAsTenantAdmin, logout, registerToken, voteEasyIt } from '../../support/voteeasy'
+import { cleanupTenantsAfterEach, createTenant, deleteTenant, invitationToken, login, loginAsTenantAdmin, logout, openTenantSettingForm, registerToken, saveTenantSetting, SettingType, voteEasyIt } from '../../support/voteeasy'
 
 describe('VoteEasy Tenant-specific settings administration workflow as tenant admin user', () => {
     // Test-specific tenant; these credentials are created by the test itself.
@@ -53,22 +53,8 @@ describe('VoteEasy Tenant-specific settings administration workflow as tenant ad
 
         // 6. Manage settings as the superadmin, selecting only the intended tenant.
         loginAsSuperAdmin()
-        const openSettingsForm = (name: string) => {
-            cy.visit(env.app_url + '/settings/tenant/?lang=de')
-            cy.get(`tr[data-cy="${name}"]`).within(() => {
-                cy.contains('button', 'Neue Einstellung').click()
-            })
-            cy.url().should('include', '/tsettings/properties/add/')
-            cy.get('input[name="tenantName"]').should('have.value', name)
-        }
-        const saveSetting = (key: string, value: string, type: string) => {
-            cy.get('#key').type(key).should('have.value', key)
-            cy.get('#value').type(value).should('have.value', value)
-            cy.get('#type').select(type)
-            cy.get('#scope').select('TENANT')
-            cy.get('input[type="submit"]').should('have.value', 'Einstellung abspeichern').click()
-            cy.url().should('include', '/settings/tenant/')
-        }
+        const openSettingsForm = (name: string) => openTenantSettingForm(env.app_url, name)
+        const saveSetting = (key: string, value: string, type: SettingType) => saveTenantSetting(env.app_url, key, value, type)
         const openTenantSettings = () => {
             cy.visit(env.app_url + '/settings/tenant/?lang=de')
             cy.get(`tr[data-cy="${tenantName}"]`).within(() => {
@@ -77,7 +63,7 @@ describe('VoteEasy Tenant-specific settings administration workflow as tenant ad
             })
             cy.url().should('include', '/tsettings/properties/')
         }
-        const settings = [
+        const settings: Array<{ key: string; value: string; type: SettingType; label: string }> = [
             { key: uuidKey, value: uuidSetting, type: 'UUID', label: 'UUID' },
             { key: numericKey, value: String(numericSetting), type: 'NUMERIC', label: 'numerisch' },
             { key: alphanumericKey, value: alphanumericSetting, type: 'ALPHANUMERIC', label: 'alphanumerisch' },
