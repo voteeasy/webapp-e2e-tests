@@ -255,7 +255,7 @@ test('URL login checks the home path without requiring a language query paramete
         const locationIndex = h.calls.findIndex((call) => call.method === 'location')
         assert.ok(locationIndex >= 0)
         assert.equal(h.calls[locationIndex].args[0], 'pathname')
-        assert.equal(h.calls[locationIndex].args[1].timeout, 15000)
+        assert.equal(h.calls[locationIndex].args[1].timeout, 5000)
         assert.equal(h.calls[locationIndex + 1].method, 'should')
         assert.deepEqual(Array.from(h.calls[locationIndex + 1].args), ['eq', homePath])
         assert.ok(!h.calls.some((call) => call.method === 'should' && call.args.includes('/?lang=de')))
