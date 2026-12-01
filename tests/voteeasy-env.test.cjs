@@ -485,6 +485,20 @@ test('voting helper selects option values without interpolating punctuation into
     assert.ok(!h.calls.some((call) => call.method === 'get' && call.args[0].includes('[value=')))
 })
 
+test('direct voting posts form data without trying to open a blocked voting form', () => {
+    const h = harness()
+    h.helper.submitVoteDirectly('http://fake.invalid', 'fake-proposal', 'Comma, slash / backslash \\')
+    assert.deepEqual(h.calls.map((call) => call.method), ['request'])
+    const request = h.calls[0].args[0]
+    assert.equal(request.method, 'POST')
+    assert.equal(request.url, 'http://fake.invalid/votings/vote/dovote')
+    assert.equal(request.form, true)
+    assert.deepEqual({ ...request.body }, {
+        voteProposalId: 'fake-proposal', selectedOptions: 'Comma, slash / backslash \\',
+    })
+    assert.notEqual(request.failOnStatusCode, false)
+})
+
 test('invitation statistics count usable, redeemed and disabled tokens separately', () => {
     const h = harness()
     h.helper.assertInvitationStats(49, 0, 1)
@@ -505,9 +519,9 @@ test('all VoteEasy tests load declared keys without environment access during re
     values.tenant = 'Fake Tenant & Co'
     const h = harness(values)
     const specs = fs.readdirSync(path.join(output, 'cypress/e2e/voteeasy'))
-    assert.equal(specs.length, 15)
+    assert.equal(specs.length, 21)
     specs.forEach((spec) => h.load('cypress/e2e/voteeasy/' + spec))
-    assert.equal(h.tests.length, 32)
+    assert.equal(h.tests.length, 53)
     assert.equal(h.calls.length, 0)
     for (const registered of h.tests) {
         assert.ok(!Object.values(values).some((value) => registered.title.includes(value)))

@@ -74,6 +74,19 @@ describe('VoteEasy multi-user voting and meeting boundaries', () => {
                     for (const id of [first, second]) cy.visit(env.app_url + '/votings/proposals/endVoting/' + id)
                     assertResults(env.app_url, first, ['Ja', 'Nein'])
                     assertResults(env.app_url, second, ['Enthaltung', 'Enthaltung'])
+                    cy.visit(env.app_url + '/results/' + meetingId)
+                    for (const [title, expected] of [
+                        ['First ' + meetingId, { Ja: 1, Nein: 1, Enthaltung: 0 }],
+                        ['Second ' + meetingId, { Ja: 0, Nein: 0, Enthaltung: 2 }],
+                    ] as const) {
+                        cy.contains('tr.table-warning', title).find('td').eq(1).should('have.text', '2')
+                        cy.contains('tr.table-warning', title).then(($row) => {
+                            const counts = Object.fromEntries($row.nextUntil('.table-warning').toArray()
+                                .filter((row) => row.querySelectorAll('td').length === 2)
+                                .map((row) => [row.children[0].textContent, Number(row.children[1].textContent)]))
+                            expect(counts, 'aggregated option counts').to.deep.equal(expected)
+                        })
+                    }
                     logout()
                     // Results are also available to regular users after closing.
                     login(env.app_url, env.tenant, env.another_regular_user, env.another_regular_pw)

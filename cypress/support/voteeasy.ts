@@ -170,6 +170,14 @@ export function castVote(appUrl: string, proposalId: string, option: string): vo
     cy.get('input[type="submit"]').click()
 }
 
+// Bypass the GET form deliberately to exercise stale or manipulated submissions.
+export function submitVoteDirectly(appUrl: string, proposalId: string, option: string): Cypress.Chainable<Cypress.Response<string>> {
+    return cy.request<string>({
+        method: 'POST', url: appUrl + '/votings/vote/dovote', form: true,
+        body: { voteProposalId: proposalId, selectedOptions: option },
+    })
+}
+
 export function assertInvitationStats(usable: number, redeemed: number, disabled: number): void {
     cy.get('span[data-cy="tkn"]').should('have.length', usable + redeemed + disabled)
     cy.contains(`nutzbar: ${usable} - bereits eingelöst: ${redeemed} - deaktiviert: ${disabled}`).should('be.visible')

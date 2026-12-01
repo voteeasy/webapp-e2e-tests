@@ -24,6 +24,10 @@ describe('VoteEasy setting validation and isolation', () => {
             cy.get('.text-danger').should(($errors) => {
                 expect($errors.text().trim().length, 'validation error shown').to.be.greaterThan(0)
             })
+            cy.visit(env.app_url + '/settings/tenant/?lang=de')
+            cy.get(`tr[data-cy="${tenants[0]}"] form[action*="/tsettings/properties/"]`)
+                .not('[action*="/add/"]').find('button').click()
+            cy.get(`tr[data-cy="${key}"]`).should('not.exist')
         }
         // 3. The same key is allowed in different organisations with different values.
         tenants.forEach((name, index) => {

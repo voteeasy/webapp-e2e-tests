@@ -21,6 +21,10 @@ Create a `tsconfig.json` file.
 
 # Running the tests
 
+See [business workflow coverage](docs/e2e-coverage.md) for the additional lifecycle,
+validation, privacy and authorisation scenarios, currently reproduced application
+defects and the safety boundary around the protected master organisation.
+
 1. Start a local VoteEasy instance with the required roles and initial meetings.
    Run the appropriate command from the VoteEasy application project:
 
