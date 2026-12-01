@@ -1,4 +1,4 @@
-import { login, voteEasyIt } from '../../support/voteeasy'
+import { login, logout, voteEasyIt } from '../../support/voteeasy'
 
 describe('VoteEasy Meeting participation workflow as regular user', () => {
     voteEasyIt('Perform meeting participation flow as regular user',
@@ -58,8 +58,6 @@ describe('VoteEasy Meeting participation workflow as regular user', () => {
             }
         })
 
-        cy.get('#logout').click()
-        cy.url().should('contain', env.app_url)
-        cy.url().should('contain', '/login')
+        logout()
     })
 })

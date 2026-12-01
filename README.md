@@ -21,6 +21,10 @@ Create a `tsconfig.json` file.
 
 # Running the tests
 
+See [business workflow coverage](docs/e2e-coverage.md) for the additional lifecycle,
+validation, privacy and authorisation scenarios, currently reproduced application
+defects and the safety boundary around the protected master organisation.
+
 1. Start a local VoteEasy instance with the required roles and initial meetings.
    Run the appropriate command from the VoteEasy application project:
 
@@ -71,8 +75,30 @@ npx cypress run --browser chrome
 ## Running a single test
 
 The application and local configuration must be prepared as described above.
-Use a dedicated test instance with a freshly initialised database for each run;
-database preparation is handled outside this project, not before each test.
+Use a dedicated test instance. Tests must support repeated runs against the
+existing database without a reset between runs; database preparation is handled
+outside this project.
+
+### Multi-user voting coverage
+
+`14multiuser_voting_spec.ts` uses both seeded regular accounts in the configured
+`tenant`, together with that organisation's administrator. Configure
+`another_regular_user` and `another_regular_pw` as shown in the template.
+
+The spec verifies exact vote distributions across two proposals, duplicate-vote
+protection after a fresh login, result visibility after closing, meeting-specific
+eligibility, stale submissions after leaving, invalid options and forbidden
+proposal administration by regular users. It creates uniquely named meetings
+and removes only those meetings in `afterEach`, including after a failed test.
+The seeded accounts are neither changed nor deleted. Meeting participation
+history may be created as part of these workflows.
+
+The VoteEasy specs and Cypress support files use TypeScript. Shared workflows
+in `cypress/support/voteeasy.ts` handle login/logout, organisation creation and
+deletion, token registration and cleanup after failed tests. Creation waits for
+the HTTP response and the visible organisation row, rather than a fixed delay;
+successful registration and login are checked explicitly. Spec 09 deliberately
+uses organisation names containing `13` to cover the former login-separator bug.
 
 To run just one **spec file**, use `--spec`:
 
@@ -124,7 +150,14 @@ A local configuration is required to run the VoteEasy tests. Create your own
 URL, tenants and credentials before running the tests. Cypress displays a
 startup warning if the file is missing.
 
-The warning does not block startup. If you supply configuration entirely via
+When the local file exists, Cypress also compares its top-level keys with
+`cypress.env.json.example` during startup, before any specs run. A warning lists
+missing and unexpected keys in sorted order, without printing configuration
+values. This comparison checks the files only, not environment or CLI overrides.
+Matching key sets produce no warning. An unreadable file or invalid JSON object
+produces a safe warning without printing file contents or parser errors.
+
+These warnings do not block startup. If you supply configuration entirely via
 environment variables or `--env`, the file can be omitted, but all required
 configuration values must still be provided.
 
@@ -165,7 +198,7 @@ npm run typecheck
 npm run test:config
 ```
 
-The configuration regression tests use fake values and verify all nine specs,
+The configuration regression tests use fake values and verify all VoteEasy specs,
 execution-time loading, required-key validation, password logging, URL
 encoding, the missing local configuration warning and automatic Firefox channel
 selection.
