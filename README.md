@@ -75,6 +75,22 @@ Use a dedicated test instance. Tests must support repeated runs against the
 existing database without a reset between runs; database preparation is handled
 outside this project.
 
+### Multi-user voting coverage
+
+`14multiuser_voting_spec.ts` uses both seeded regular accounts in the configured
+`tenant`, together with that organisation's administrator. Configure
+`another_regular_user` and `another_regular_pw` as shown in the template. The
+existing local aliases `aregular_user` and `aregular_pw` are also supported;
+the template's keys take precedence when both are supplied.
+
+The spec verifies exact vote distributions across two proposals, duplicate-vote
+protection after a fresh login, result visibility after closing, meeting-specific
+eligibility, stale submissions after leaving, invalid options and forbidden
+proposal administration by regular users. It creates uniquely named meetings
+and removes only those meetings in `afterEach`, including after a failed test.
+The seeded accounts are neither changed nor deleted. Meeting participation
+history may be created as part of these workflows.
+
 The VoteEasy specs and Cypress support files use TypeScript. Shared workflows
 in `cypress/support/voteeasy.ts` handle login/logout, organisation creation and
 deletion, token registration and cleanup after failed tests. Creation waits for
@@ -173,7 +189,7 @@ npm run typecheck
 npm run test:config
 ```
 
-The configuration regression tests use fake values and verify all nine specs,
+The configuration regression tests use fake values and verify all VoteEasy specs,
 execution-time loading, required-key validation, password logging, URL
 encoding, the missing local configuration warning and automatic Firefox channel
 selection.

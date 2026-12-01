@@ -161,6 +161,25 @@ test('environment is loaded at execution time, only with requested keys and logg
     assert.equal(received, 'fake-secret')
 })
 
+test('the additional regular account supports canonical keys and private configuration aliases', () => {
+    for (const aliased of [false, true]) {
+        const h = harness(aliased
+            ? { aregular_user: 'fake-second-user', aregular_pw: 'fake-second-password' }
+            : { another_regular_user: 'fake-second-user', another_regular_pw: 'fake-second-password' })
+        let received
+        h.helper.voteEasyIt('second account', ['another_regular_user', 'another_regular_pw'], (env) => { received = env })
+        h.tests[0].run()
+        assert.equal(h.calls[0].options.log, false)
+        h.pending.shift()()
+        assert.equal(received.another_regular_user, 'fake-second-user')
+        assert.equal(received.another_regular_pw, 'fake-second-password')
+    }
+    const h = harness()
+    h.helper.voteEasyIt('missing second account', ['another_regular_pw'], () => assert.fail('must not run'))
+    h.tests[0].run()
+    assert.throws(() => h.pending.shift()(), /Missing or invalid VoteEasy configuration: another_regular_pw/)
+})
+
 test('missing, empty and non-string values fail without exposing other secrets', () => {
     for (const value of [undefined, '', 42, null]) {
         const h = harness({ regular_pw: value, admin_pw: 'must-not-appear' })
@@ -393,6 +412,7 @@ test('invitation statistics count usable, redeemed and disabled tokens separatel
 test('all VoteEasy tests load declared keys without environment access during registration', () => {
     const keys = [
         'app_url', 'tenant', 'regular_user', 'regular_pw', 'admin_user', 'admin_pw',
+        'another_regular_user', 'another_regular_pw',
         'tenant_admin_user', 'tenant_admin_pw', 'tenant_admin_tenant', 'tenant_admin_tenant_name',
     ]
     const values = Object.fromEntries(keys.map((key) => [key, 'fake-' + key]))
@@ -402,9 +422,9 @@ test('all VoteEasy tests load declared keys without environment access during re
     values.tenant = 'Fake Tenant & Co'
     const h = harness(values)
     const specs = fs.readdirSync(path.join(output, 'cypress/e2e/voteeasy'))
-    assert.equal(specs.length, 14)
+    assert.equal(specs.length, 15)
     specs.forEach((spec) => h.load('cypress/e2e/voteeasy/' + spec))
-    assert.equal(h.tests.length, 29)
+    assert.equal(h.tests.length, 32)
     assert.equal(h.calls.length, 0)
     for (const registered of h.tests) {
         assert.ok(!Object.values(values).some((value) => registered.title.includes(value)))
