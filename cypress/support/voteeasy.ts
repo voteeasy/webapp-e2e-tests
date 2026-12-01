@@ -20,13 +20,7 @@ export function voteEasyIt<K extends keyof VoteEasyEnv>(
     test: (env: Pick<VoteEasyEnv, K>) => void,
 ): void {
     it(title, () => {
-        // Accept the existing local aliases without changing private configuration.
-        const aliases: Record<string, string> = {
-            another_regular_user: 'aregular_user', another_regular_pw: 'aregular_pw',
-        }
-        const requested = [...keys, ...keys.flatMap((key) => aliases[key] ? [aliases[key]] : [])]
-        cy.env<Record<string, string>>(requested, { log: false }).then((values) => {
-            const env = Object.fromEntries(keys.map((key) => [key, values[key] || (aliases[key] ? values[aliases[key]] : undefined)])) as Pick<VoteEasyEnv, K>
+        cy.env<Pick<VoteEasyEnv, K>>(keys, { log: false }).then((env) => {
             keys.forEach((key) => {
                 if (typeof env[key] !== 'string' || env[key].length === 0) {
                     throw new Error(`Missing or invalid VoteEasy configuration: ${key}. Set it in cypress.env.json or via CYPRESS_${key}.`)

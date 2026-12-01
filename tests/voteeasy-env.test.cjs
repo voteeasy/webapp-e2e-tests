@@ -17,14 +17,14 @@ execFileSync(path.join(root, 'node_modules', '.bin', 'tsc'), [
     '--moduleResolution', 'node16',
 ], { cwd: root, stdio: 'pipe' })
 
-function loadCypressConfig({ existsSync = () => true, warn = () => {} } = {}) {
+function loadCypressConfig({ existsSync = () => true, readFileSync = () => '{}', warn = () => {} } = {}) {
     const exports = {}
     const code = fs.readFileSync(path.join(output, 'cypress.config.js'), 'utf8')
     const factory = new vm.Script(`(function(exports, require) { ${code}\n})`).runInNewContext({
         console: { warn },
     })
     factory(exports, (name) => {
-        if (name === 'node:fs') return { existsSync }
+        if (name === 'node:fs') return { existsSync, readFileSync }
         if (name === 'node:path') return path
         assert.equal(name, 'cypress')
         return { defineConfig: (config) => config }
@@ -57,6 +57,91 @@ test('Cypress warns about a missing local configuration without blocking startup
             assert.match(warnings[0], /Create your own cypress\.env\.json/)
             assert.match(warnings[0], /copying cypress\.env\.json\.example/)
             assert.match(warnings[0], /before running the tests/)
+        }
+    }
+})
+
+test('startup reports missing and unexpected local keys before specs run, without values', () => {
+    const warnings = []
+    const reads = []
+    const config = loadCypressConfig({
+        readFileSync: (file, encoding) => {
+            reads.push(path.basename(file))
+            assert.equal(encoding, 'utf8')
+            return file.endsWith('.example')
+                ? JSON.stringify({ shared: 'example-secret', zMissing: 'secret', aMissing: 'secret' })
+                : JSON.stringify({ shared: 'local-secret', zExtra: 'secret', aExtra: 'secret' })
+        },
+        warn: (message) => warnings.push(message),
+    })
+    const resolved = { projectRoot: '/fake-project', defaultBrowser: 'firefox', browsers: [] }
+    assert.equal(config.e2e.setupNodeEvents(() => assert.fail('must run during startup'), resolved), resolved)
+    assert.deepEqual(reads, ['cypress.env.json.example', 'cypress.env.json'])
+    assert.equal(warnings.length, 1)
+    assert.match(warnings[0], /Missing from local file: \["aMissing","zMissing"\]/)
+    assert.match(warnings[0], /Unexpected in local file: \["aExtra","zExtra"\]/)
+    assert.doesNotMatch(warnings[0], /secret/)
+})
+
+test('startup accepts equal key sets regardless of order or values', () => {
+    const warnings = []
+    const config = loadCypressConfig({
+        readFileSync: (file) => file.endsWith('.example')
+            ? '{"first":"example", "second":"example"}' : '{"second":"different", "first":"different"}',
+        warn: (message) => warnings.push(message),
+    })
+    config.e2e.setupNodeEvents(() => {}, { projectRoot: '/fake-project', browsers: [] })
+    assert.deepEqual(warnings, [])
+})
+
+test('startup reports one-sided key differences and ignores inherited object names', () => {
+    for (const [example, local, expected] of [
+        [{ required: 'secret' }, {}, 'Missing from local file: ["required"]. Unexpected in local file: []'],
+        [{}, { extra: 'secret' }, 'Missing from local file: []. Unexpected in local file: ["extra"]'],
+        [JSON.parse('{"__proto__":"secret"}'), {}, 'Missing from local file: ["__proto__"]'],
+    ]) {
+        const warnings = []
+        const config = loadCypressConfig({
+            readFileSync: (file) => JSON.stringify(file.endsWith('.example') ? example : local),
+            warn: (message) => warnings.push(message),
+        })
+        config.e2e.setupNodeEvents(() => {}, { projectRoot: '/fake-project', browsers: [] })
+        assert.equal(warnings.length, 1)
+        assert.ok(warnings[0].includes(expected))
+        assert.doesNotMatch(warnings[0], /secret/)
+    }
+})
+
+test('missing local configuration does not attempt to read either configuration file', () => {
+    const warnings = []
+    const config = loadCypressConfig({
+        existsSync: () => false,
+        readFileSync: () => assert.fail('must not read configuration files'),
+        warn: (message) => warnings.push(message),
+    })
+    config.e2e.setupNodeEvents(() => {}, { projectRoot: '/fake-project', browsers: [] })
+    assert.equal(warnings.length, 1)
+    assert.match(warnings[0], /cypress.env.json is missing/)
+})
+
+test('unreadable or invalid configuration produces safe non-blocking startup warnings', () => {
+    for (const invalidFile of ['cypress.env.json.example', 'cypress.env.json']) {
+        for (const invalid of ['{"password":"private-secret"', 'null', '[]', '42', '"private-secret"', undefined]) {
+            const warnings = []
+            const config = loadCypressConfig({
+                readFileSync: (file) => {
+                    if (path.basename(file) !== invalidFile) return '{}'
+                    if (invalid === undefined) throw new Error('private-secret filesystem error')
+                    return invalid
+                },
+                warn: (message) => warnings.push(message),
+            })
+            const resolved = { projectRoot: '/fake-project', browsers: [] }
+            assert.equal(config.e2e.setupNodeEvents(() => {}, resolved), resolved)
+            assert.equal(warnings.length, 1)
+            assert.ok(warnings[0].includes(invalidFile))
+            assert.match(warnings[0], /cannot compare configuration keys/)
+            assert.doesNotMatch(warnings[0], /private-secret/)
         }
     }
 })
@@ -161,23 +246,21 @@ test('environment is loaded at execution time, only with requested keys and logg
     assert.equal(received, 'fake-secret')
 })
 
-test('the additional regular account supports canonical keys and private configuration aliases', () => {
-    for (const aliased of [false, true]) {
-        const h = harness(aliased
-            ? { aregular_user: 'fake-second-user', aregular_pw: 'fake-second-password' }
-            : { another_regular_user: 'fake-second-user', another_regular_pw: 'fake-second-password' })
-        let received
-        h.helper.voteEasyIt('second account', ['another_regular_user', 'another_regular_pw'], (env) => { received = env })
-        h.tests[0].run()
-        assert.equal(h.calls[0].options.log, false)
-        h.pending.shift()()
-        assert.equal(received.another_regular_user, 'fake-second-user')
-        assert.equal(received.another_regular_pw, 'fake-second-password')
-    }
-    const h = harness()
-    h.helper.voteEasyIt('missing second account', ['another_regular_pw'], () => assert.fail('must not run'))
+test('the additional regular account loads only its declared keys without logging', () => {
+    const h = harness({ another_regular_user: 'fake-second-user', another_regular_pw: 'fake-second-password' })
+    let received
+    h.helper.voteEasyIt('second account', ['another_regular_user', 'another_regular_pw'], (env) => { received = env })
     h.tests[0].run()
-    assert.throws(() => h.pending.shift()(), /Missing or invalid VoteEasy configuration: another_regular_pw/)
+    assert.deepEqual(h.calls[0].keys, ['another_regular_user', 'another_regular_pw'])
+    assert.equal(h.calls[0].options.log, false)
+    h.pending.shift()()
+    assert.equal(received.another_regular_user, 'fake-second-user')
+    assert.equal(received.another_regular_pw, 'fake-second-password')
+
+    const missing = harness()
+    missing.helper.voteEasyIt('missing second account', ['another_regular_pw'], () => assert.fail('must not run'))
+    missing.tests[0].run()
+    assert.throws(() => missing.pending.shift()(), /Missing or invalid VoteEasy configuration: another_regular_pw/)
 })
 
 test('missing, empty and non-string values fail without exposing other secrets', () => {
