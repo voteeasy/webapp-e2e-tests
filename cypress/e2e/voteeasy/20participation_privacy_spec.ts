@@ -57,6 +57,13 @@ describe('VoteEasy participation history and result privacy', () => {
                             castVote(env.app_url, proposal, 'Ja')
                             cy.contains('Ihre Stimme wurde erfolgreich abgegeben.')
                         }
+                        // Cast votes exist, but the aggregate overview only shows closed proposals.
+                        cy.visit(env.app_url + '/results/' + meeting)
+                        cy.get('[data-cy="no-results"]').within(() => {
+                            cy.contains('Momentan sind keine Abstimmungsergebnisse zur Anzeige verfügbar.').should('be.visible')
+                            cy.contains('Abgegebene Stimmen werden in dieser Übersicht erst angezeigt, wenn die jeweilige Abstimmung beendet wurde.').should('be.visible')
+                        })
+                        cy.get('tr.table-warning').should('not.exist')
                         // A regular user must not see individual results before closing.
                         cy.request(env.app_url + '/votes/proposal/' + named).then((response) => {
                             expect(response.body.includes('Abgegebene Stimmen für Named'), 'live results hidden').to.eq(false)
@@ -64,6 +71,9 @@ describe('VoteEasy participation history and result privacy', () => {
                         logout()
                         login(env.app_url, name, name + '-admin', password)
                         for (const proposal of [anonymous, named]) cy.visit(env.app_url + '/votings/proposals/endVoting/' + proposal)
+                        cy.visit(env.app_url + '/results/' + meeting)
+                        cy.get('[data-cy="no-results"]').should('not.exist')
+                        cy.get('tr.table-warning').should('have.length', 2)
                         cy.visit(env.app_url + '/votes/proposal/' + anonymous)
                         cy.get('tbody i.fa-lock').should('have.length', 1)
                         cy.get('body').should('not.contain.text', 'Identifiable test voter').and('not.contain.text', token)

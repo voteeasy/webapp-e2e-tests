@@ -80,6 +80,9 @@ describe('VoteEasy voting lifecycle', () => {
         createTestTenant(env, tenant, 'lifecyclePassword')
         createMeeting(env.app_url, tenant).then((meeting) => {
             createProposal(env.app_url, meeting, 'Empty result').then((proposal) => {
+                cy.visit(env.app_url + '/results/' + meeting)
+                cy.get('[data-cy="no-results"]').should('contain.text', 'Momentan sind keine Abstimmungsergebnisse zur Anzeige verfügbar.')
+                    .and('contain.text', 'Abgegebene Stimmen werden in dieser Übersicht erst angezeigt, wenn die jeweilige Abstimmung beendet wurde.')
                 cy.visit(env.app_url + '/votings/proposals/startVoting/' + proposal)
                 cy.visit(env.app_url + '/votings/proposals/endVoting/' + proposal)
                 cy.visit(env.app_url + '/votes/proposal/' + proposal)
@@ -87,6 +90,7 @@ describe('VoteEasy voting lifecycle', () => {
                 cy.get('tbody li').should('not.exist')
                 cy.visit(env.app_url + '/results/' + meeting)
                 cy.contains('tr.table-warning', 'Empty result').find('td').eq(1).should('have.text', '0')
+                cy.get('[data-cy="no-results"]').should('not.exist')
                 cy.get('tbody tr').not('.table-warning').find('td[colspan="3"]').each(($cell) => {
                     expect($cell.text()).to.eq('0')
                 })
