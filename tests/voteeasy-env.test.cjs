@@ -568,9 +568,9 @@ test('all VoteEasy tests load declared keys without environment access during re
     values.tenant = 'Fake Tenant & Co'
     const h = harness(values)
     const specs = fs.readdirSync(path.join(output, 'cypress/e2e/voteeasy'))
-    assert.equal(specs.length, 22)
+    assert.equal(specs.length, 23)
     specs.forEach((spec) => h.load('cypress/e2e/voteeasy/' + spec))
-    assert.equal(h.tests.length, 58)
+    assert.equal(h.tests.length, 61)
     assert.equal(h.calls.length, 0)
     for (const registered of h.tests) {
         assert.ok(!Object.values(values).some((value) => registered.title.includes(value)))
