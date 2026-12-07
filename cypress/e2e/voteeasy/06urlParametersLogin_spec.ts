@@ -1,4 +1,4 @@
-import { assertLoggedIn, logout, voteEasyIt } from '../../support/voteeasy'
+import { assertAnonymousAccess, assertLoggedIn, assertSessionPersists, logout, voteEasyIt } from '../../support/voteeasy'
 
 describe('VoteEasy Login as regular user via URL parameters test', () => {
     voteEasyIt('Perform login/logout as regular user via URL parameters',
@@ -18,8 +18,10 @@ describe('VoteEasy Login as regular user via URL parameters test', () => {
         }).click()
         cy.get('#login').click()
         assertLoggedIn(env.app_url)
+        assertSessionPersists(env.app_url)
         logout()
         cy.url().should('contain', '/login?success')
+        assertAnonymousAccess(env.app_url)
     })
 
     // Deliberately invalid data is required for this negative test.
@@ -31,5 +33,6 @@ describe('VoteEasy Login as regular user via URL parameters test', () => {
         cy.get('#login').click()
         cy.url().should('contain', env.app_url)
         cy.url().should('contain', '/login?error')
+        assertAnonymousAccess(env.app_url)
     })
 })

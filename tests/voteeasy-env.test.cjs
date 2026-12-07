@@ -287,6 +287,18 @@ test('login types credentials literally and never asserts or logs the password',
     assert.ok(!h.calls.some((call) => call.method === 'should' && call.args.includes('fake{password}')))
 })
 
+test('login selects Remember-me only when explicitly requested', () => {
+    for (const enabled of [false, true]) {
+        const h = harness()
+        h.helper.login('http://fake.invalid', 'fake-tenant', 'fake-user', 'fake-secret', 'success', enabled)
+        const checkbox = h.calls.findIndex((call) => call.method === 'get' && call.args[0] === '#remember-me')
+        assert.ok(checkbox >= 0)
+        assert.equal(h.calls[checkbox + 1].method, enabled ? 'check' : 'uncheck')
+        const submit = h.calls.findIndex((call) => call.method === 'get' && call.args[0] === '#login')
+        assert.ok(checkbox < submit)
+    }
+})
+
 test('password entry re-queries the input and verifies it without exposing the value', () => {
     const h = harness()
     h.helper.typePassword('#password', 'fake-secret')
@@ -308,6 +320,43 @@ test('login checks actual success and explicitly supports expected failures', ()
     negative.helper.login('http://fake.invalid', 'fake-tenant', 'fake-user', 'fake-password', 'failure')
     assert.ok(negative.calls.some((call) => call.method === 'should' && call.args.includes('/login?error')))
     assert.ok(!negative.calls.some((call) => call.method === 'get' && call.args[0] === '#logout'))
+})
+
+test('session regression checks reload a protected page and do not follow request redirects', () => {
+    const h = harness()
+    h.helper.assertSessionPersists('http://fake.invalid/context')
+    assert.equal(h.calls[0].method, 'visit')
+    assert.equal(h.calls[0].args[0], 'http://fake.invalid/context/gatherings/?lang=de')
+    const reload = h.calls.findIndex((call) => call.method === 'reload')
+    assert.ok(reload > 0)
+    assert.equal(h.calls[reload + 1].args[0], '#logout')
+    const request = h.calls.find((call) => call.method === 'request').args[0]
+    assert.equal(request.followRedirect, false)
+    assert.equal(request.failOnStatusCode, false)
+    assert.ok(h.calls.some((call) => call.method === 'should' && call.args.includes(200)))
+
+    h.calls.length = 0
+    h.helper.assertAnonymousAccess('http://fake.invalid/context')
+    assert.equal(h.calls[0].args[0].url, 'http://fake.invalid/context/gatherings/')
+    assert.equal(h.calls[0].args[0].followRedirect, false)
+    assert.equal(h.calls[0].args[0].failOnStatusCode, false)
+})
+
+test('incomplete three-part login posts valid credentials without an organisation and without logging', () => {
+    const h = harness({ app_url: 'http://fake.invalid', tenant: 'fake-tenant',
+        regular_user: 'fake-user', regular_pw: 'fake-password' })
+    h.load('cypress/e2e/voteeasy/00login_logout_spec.js')
+    h.tests.find((entry) => entry.title.startsWith('Reject a login without')).run()
+    h.pending.shift()()
+    const request = h.calls.find((call) => call.method === 'request').args[0]
+    assert.equal(request.method, 'POST')
+    assert.equal(request.url, 'http://fake.invalid/login')
+    assert.equal(request.form, true)
+    assert.equal(request.log, false)
+    assert.equal(request.followRedirect, false)
+    assert.deepEqual(Object.keys(request.body).sort(), ['password', 'username'])
+    assert.equal(request.body.username, 'fake-user')
+    assert.equal(request.body.password, 'fake-password')
 })
 
 test('organisation creation waits for its request and scopes deletion to its own row', () => {
@@ -519,9 +568,9 @@ test('all VoteEasy tests load declared keys without environment access during re
     values.tenant = 'Fake Tenant & Co'
     const h = harness(values)
     const specs = fs.readdirSync(path.join(output, 'cypress/e2e/voteeasy'))
-    assert.equal(specs.length, 21)
+    assert.equal(specs.length, 22)
     specs.forEach((spec) => h.load('cypress/e2e/voteeasy/' + spec))
-    assert.equal(h.tests.length, 53)
+    assert.equal(h.tests.length, 58)
     assert.equal(h.calls.length, 0)
     for (const registered of h.tests) {
         assert.ok(!Object.values(values).some((value) => registered.title.includes(value)))
