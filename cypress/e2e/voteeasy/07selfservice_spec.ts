@@ -1,4 +1,4 @@
-import { cleanupTenantsAfterEach, login, logout, UI_TIMEOUT, voteEasyIt } from '../../support/voteeasy'
+import { assertLoggedIn, cleanupTenantsAfterEach, login, logout, UI_TIMEOUT, voteEasyIt } from '../../support/voteeasy'
 
 describe('VoteEasy SelfService registration', () => {
     let created: string[] = []
@@ -26,7 +26,7 @@ describe('VoteEasy SelfService registration', () => {
         cy.url().should('include', '/registerselfservice')
     })
 
-    voteEasyIt('can create a new organisation with initial accounts', ['app_url', 'regular_user'], (env) => {
+    voteEasyIt('can create a new organisation and log in through both generated links', ['app_url'], (env) => {
         const name = 'selfservice' + Date.now()
         created.push(name)
         openForm(env.app_url)
@@ -37,6 +37,20 @@ describe('VoteEasy SelfService registration', () => {
                 expect(($image[0] as HTMLImageElement).naturalWidth, 'QR code loaded').to.be.greaterThan(0)
             })
         }
+        cy.url({ log: false }).then((successUrl) => {
+            for (const admin of [false, true]) {
+                cy.visit(successUrl, { log: false })
+                // Keep navigation in the Cypress tab, but click the actual generated link.
+                cy.get(admin ? '#BARCODE-Admin' : '#BARCODE').parent('a')
+                    .invoke({ log: false }, 'removeAttr', 'target').click({ log: false })
+                cy.get('#organisation').should('have.value', name)
+                cy.get('#username').should('have.value', admin ? name + '-admin' : name)
+                cy.get('#login').click()
+                assertLoggedIn(env.app_url)
+                cy.get('#adminmenu').should(admin ? 'exist' : 'not.exist')
+                logout()
+            }
+        })
     })
 
     voteEasyIt('is unable to register an already existing org', ['app_url', 'tenant'], (env) => {
