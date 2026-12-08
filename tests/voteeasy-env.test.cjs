@@ -17,11 +17,12 @@ execFileSync(path.join(root, 'node_modules', '.bin', 'tsc'), [
     '--moduleResolution', 'node16',
 ], { cwd: root, stdio: 'pipe' })
 
-function loadCypressConfig({ existsSync = () => true, readFileSync = () => '{}', warn = () => {} } = {}) {
+function loadCypressConfig({ existsSync = () => true, readFileSync = () => '{}', warn = () => {},
+    fetch = () => assert.fail('Unexpected network request'), } = {}) {
     const exports = {}
     const code = fs.readFileSync(path.join(output, 'cypress.config.js'), 'utf8')
     const factory = new vm.Script(`(function(exports, require) { ${code}\n})`).runInNewContext({
-        console: { warn },
+        console: { warn }, URL, AbortSignal, fetch,
     })
     factory(exports, (name) => {
         if (name === 'node:fs') return { existsSync, readFileSync }
@@ -75,7 +76,7 @@ test('startup reports missing and unexpected local keys before specs run, withou
         warn: (message) => warnings.push(message),
     })
     const resolved = { projectRoot: '/fake-project', defaultBrowser: 'firefox', browsers: [] }
-    assert.equal(config.e2e.setupNodeEvents(() => assert.fail('must run during startup'), resolved), resolved)
+    assert.equal(config.e2e.setupNodeEvents(() => {}, resolved), resolved)
     assert.deepEqual(reads, ['cypress.env.json.example', 'cypress.env.json'])
     assert.equal(warnings.length, 1)
     assert.match(warnings[0], /Missing from local file: \["aMissing","zMissing"\]/)
@@ -143,6 +144,50 @@ test('unreadable or invalid configuration produces safe non-blocking startup war
             assert.match(warnings[0], /cannot compare configuration keys/)
             assert.doesNotMatch(warnings[0], /private-secret/)
         }
+    }
+})
+
+test('readiness preflight runs once before specs with a timeout and without following redirects', async () => {
+    const calls = []
+    const config = loadCypressConfig({ fetch: async (url, options) => {
+        calls.push({ url: String(url), options })
+        return { status: 200, headers: new Headers({ 'content-type': 'application/json' }), json: async () => ({ status: 'UP' }) }
+    } })
+    const events = {}
+    config.e2e.setupNodeEvents((name, callback) => { events[name] = callback },
+        { projectRoot: '/fake', browsers: [], env: { app_url: 'http://fake.invalid/context/' } })
+    assert.deepEqual(Object.keys(events), ['before:run'])
+    assert.equal(calls.length, 0)
+    await events['before:run']()
+    assert.equal(calls.length, 1)
+    assert.equal(calls[0].url, 'http://fake.invalid/context/actuator/health/readiness')
+    assert.equal(calls[0].options.redirect, 'manual')
+    assert.ok(calls[0].options.signal instanceof AbortSignal)
+})
+
+test('readiness preflight aborts on invalid configuration, redirects, failures and non-UP responses without leaking secrets', async () => {
+    for (const scenario of ['missing', 'invalid', 'redirect', 'unavailable', 'html', 'down', 'null', 'json-error', 'network', 'timeout']) {
+        const config = loadCypressConfig({ fetch: async () => {
+            if (['network', 'timeout'].includes(scenario)) throw new Error('private-secret')
+            return {
+                status: scenario === 'redirect' ? 302 : scenario === 'unavailable' ? 503 : 200,
+                headers: new Headers({ 'content-type': scenario === 'html' ? 'text/html' : 'application/json' }),
+                json: async () => {
+                    if (scenario === 'json-error') throw new Error('private-secret')
+                    return scenario === 'null' ? null : { status: 'DOWN', details: 'private-secret' }
+                },
+            }
+        } })
+        let preflight
+        config.e2e.setupNodeEvents((_, callback) => { preflight = callback }, {
+            projectRoot: '/fake', browsers: [], env: { app_url: scenario === 'missing' ? undefined
+                : scenario === 'invalid' ? 'private-secret' : 'http://fake.invalid' },
+        })
+        await assert.rejects(preflight, (error) => {
+            assert.match(error.message, /readiness check failed.*No specs were started/)
+            assert.doesNotMatch(error.message, /private-secret/)
+            return true
+        })
     }
 })
 
