@@ -12,6 +12,10 @@ describe('VoteEasy invitation lifecycle', () => {
         createTestTenant(env, name, password)
         invitationToken(env.app_url).then((token) => {
             assertInvitationStats(50, 0, 0)
+            cy.get('button[data-token]').first().click()
+            cy.get('.tooltip.show').should('be.visible')
+            cy.get('.tooltip.show .tooltip-inner').should('not.be.empty')
+            cy.get('.tooltip.show').should('not.exist')
             // 2. Redeem one token and verify that usable and redeemed counts change.
             logout()
             registerToken(env.app_url, token, password)

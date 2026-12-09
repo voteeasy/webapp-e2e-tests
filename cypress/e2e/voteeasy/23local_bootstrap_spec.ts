@@ -1,6 +1,6 @@
 import { loginAsTenantAdmin, logout, tenantAdminKeys, voteEasyIt } from '../../support/voteeasy'
 
-describe('VoteEasy local Bootstrap 4 UI', () => {
+describe('VoteEasy local Bootstrap 5 UI', () => {
     voteEasyIt('Use local assets for dropdowns, responsive navigation, modals and charts', [...tenantAdminKeys], (env) => {
         const origin = new URL(env.app_url).origin
         const externalRequests: string[] = []
@@ -12,9 +12,12 @@ describe('VoteEasy local Bootstrap 4 UI', () => {
         })
         loginAsTenantAdmin(env)
         cy.window().should((window) => {
-            const jquery = (window as unknown as { jQuery: { fn: { jquery: string; modal: { Constructor: { VERSION: string } } } } }).jQuery
-            expect(jquery.fn.jquery).to.eq('3.7.1')
-            expect(jquery.fn.modal.Constructor.VERSION).to.eq('4.6.2')
+            const ui = window as unknown as {
+                jQuery: { fn: { jquery: string } }
+                bootstrap: { Modal: { VERSION: string } }
+            }
+            expect(ui.jQuery.fn.jquery).to.eq('3.7.1')
+            expect(ui.bootstrap.Modal.VERSION).to.eq('5.3.9')
         })
         cy.viewport(375, 812)
         cy.get('.navbar-toggler').should('be.visible').click()
@@ -26,9 +29,9 @@ describe('VoteEasy local Bootstrap 4 UI', () => {
         cy.viewport(1280, 900)
         cy.visit(env.app_url + '/settings/tenant/?lang=de')
         // Opening and cancelling the dialog must not delete any baseline organisation.
-        cy.get('button[data-toggle="modal"]').first().click()
+        cy.get('button[data-bs-toggle="modal"]').first().click()
         cy.get('.modal.show').should('be.visible').find('.modal-dialog').should('have.css', 'transform', 'none')
-        cy.get('.modal.show').find('button[data-dismiss="modal"]').first().click()
+        cy.get('.modal.show').find('button[data-bs-dismiss="modal"]').first().click()
         cy.get('.modal.show').should('not.exist')
         cy.visit(env.app_url + '/admin/cardinality?lang=de')
         cy.get('#cardinality-chart').should('be.visible')

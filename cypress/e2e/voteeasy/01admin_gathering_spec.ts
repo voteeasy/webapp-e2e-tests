@@ -53,7 +53,7 @@ describe('VoteEasy Gathering+VoteProposal+Vote workflow as admin user', () => {
         cy.get('input[id="options[0]"]').type('J').should('have.value', 'J').click()
         cy.get('input[id="options[1]"]').type('N').should('have.value', 'N').click()
         cy.get('input[id="options[2]"]').type(abstention).should('have.value', abstention).click()
-        cy.get("input[class='btn btn-primary ml-2']").click()
+        cy.get('form input[type="submit"]').click()
         cy.url().should('include', '/gatherings/participate/')
         cy.contains('Beschlussvorschlag wurde angelegt.')
         cy.contains('li', agendaItem + ': ' + voteProposalName)
@@ -92,13 +92,13 @@ describe('VoteEasy Gathering+VoteProposal+Vote workflow as admin user', () => {
         cy.contains('h3', voteProposalName)
 
         // 8. Browser validation prevents an empty vote
-        cy.get("input[class='btn btn-primary ml-2']").click()
+        cy.get('form input[type="submit"]').click()
         cy.log('Verifying browser validation prevents empty submit')
         cy.get('input:invalid').should('have.length', 3)
         cy.url().should('include', '/votings/vote/')
         cy.get('input[type="radio"]').filter((_, input) => input.getAttribute('value') === abstention)
             .should('have.length', 1).check()
-        cy.get("input[class='btn btn-primary ml-2']").click()
+        cy.get('form input[type="submit"]').click()
         cy.contains('Ihre Stimme wurde erfolgreich abgegeben.')
         cy.url().should('include', '/votings/proposals/')
 

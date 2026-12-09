@@ -178,7 +178,7 @@ export function createProposal(appUrl: string, meetingId: string, title: string,
     cy.get('input[type="submit"]').click()
     cy.contains('Beschlussvorschlag wurde angelegt.')
     cy.visit(appUrl + '/votings/proposals/' + meetingId)
-    return cy.get(`tr[data-cy="${title}"] .sr-only`).invoke('text').then((id) => id.trim())
+    return cy.get(`tr[data-cy="${title}"] [data-cy="proposal-id"]`).invoke('text').then((id) => id.trim())
 }
 
 export function joinMeeting(appUrl: string, meetingId: string): void {
