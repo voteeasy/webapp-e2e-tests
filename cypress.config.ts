@@ -8,8 +8,27 @@ export default defineConfig({
   video: true,
   watchForFileChanges: false,
   e2e: {
+    experimentalInteractiveRunEvents: true,
     supportFile: 'cypress/support/e2e.ts',
-    setupNodeEvents(_on, config) {
+    setupNodeEvents(on, config) {
+      on('before:run', async () => {
+        try {
+          const appUrl: unknown = config.env.app_url
+          if (typeof appUrl !== 'string' || !appUrl) throw new Error()
+          const url = new URL(appUrl.replace(/\/$/, '') + '/actuator/health/readiness')
+          const response = await fetch(url, {
+            headers: { Accept: 'application/json' }, redirect: 'manual', signal: AbortSignal.timeout(10_000),
+          })
+          if (response.status !== 200 || !response.headers.get('content-type')?.includes('application/json')) {
+            throw new Error()
+          }
+          const health = await response.json() as { status?: string } | null
+          if (health?.status !== 'UP') throw new Error()
+        } catch {
+          // Do not expose configuration values, response bodies or connection errors containing secrets.
+          throw new Error('VoteEasy readiness check failed. No specs were started. Check app_url, application startup and database connectivity; GET /actuator/health/readiness must return HTTP 200 with JSON status UP within 10 seconds.')
+        }
+      })
       if (!existsSync(join(config.projectRoot, 'cypress.env.json'))) {
         console.warn(
           'Warning: cypress.env.json is missing. A local configuration is required to run the VoteEasy tests. '

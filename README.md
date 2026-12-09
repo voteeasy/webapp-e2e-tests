@@ -72,6 +72,15 @@ pass an explicit browser (this takes precedence over the automatic default):
 npx cypress run --browser chrome
 ```
 
+## Application readiness check
+
+Before a run starts, `cypress.config.ts` requests
+`<app_url>/actuator/health/readiness` without login or cookies. The application
+must return HTTP 200 and JSON `{"status":"UP"}` within ten seconds. Redirects,
+invalid responses, connection failures and a non-UP status abort the run before
+any specs execute. This also applies to single-spec runs; interactive run events
+are enabled for the Cypress GUI.
+
 ## Running a single test
 
 The application and local configuration must be prepared as described above.
