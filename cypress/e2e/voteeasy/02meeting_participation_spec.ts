@@ -8,6 +8,7 @@ describe('VoteEasy Meeting participation workflow as regular user', () => {
 
         // 1. Participation overview may contain entries from previous runs.
         cy.visit(env.app_url + '/participation/?lang=de')
+        cy.get('head link[href$="/css/gatherings-print.css"]').should('have.attr', 'media', 'print')
         cy.get('body').then(($body) => {
             if (!$body.text().includes('Sie haben bisher noch an keinem Meeting teilgenommen.')) {
                 cy.contains('Übersicht Deiner Meetingteilnahmen')

@@ -8,7 +8,8 @@ describe('VoteEasy SelfService registration', () => {
     const openForm = (appUrl: string) => cy.visit(appUrl + '/registerselfservice?lang=de')
     const submitOrganisation = (name: string) => {
         cy.get('#tenantname').type(name).should('have.value', name)
-        cy.get('#inlineRadio2').check()
+        cy.get('label[for="inlineRadio2"]').click()
+        cy.get('#inlineRadio2').should('be.checked')
         cy.get('#register').click()
     }
     const assertCreated = () => {
@@ -22,8 +23,22 @@ describe('VoteEasy SelfService registration', () => {
     }
 
     voteEasyIt('can be called without auth', ['app_url'], (env) => {
+        cy.viewport(1280, 900)
         openForm(env.app_url)
         cy.url().should('include', '/registerselfservice')
+        cy.get('.public-form-content').should(($content) => {
+            const { top, bottom, left, right } = $content[0].getBoundingClientRect()
+            const viewport = $content[0].ownerDocument.defaultView!
+            expect(top, 'space above self-service registration').to.be.at.least(40)
+            expect((top + bottom) / 2, 'vertical centre').to.be.closeTo(viewport.innerHeight / 2, 2)
+            expect((left + right) / 2, 'horizontal centre').to.be.closeTo(viewport.innerWidth / 2, 2)
+        })
+        cy.get('#tenantname').should(($input) => {
+            expect($input[0].getBoundingClientRect().width, 'wide registration field').to.be.at.least(800)
+        })
+        for (const id of ['inlineRadio1', 'inlineRadio2', 'inlineRadio3']) {
+            cy.get(`label[for="${id}"] i`).should('be.visible').and('have.css', 'font-size', '32px')
+        }
     })
 
     voteEasyIt('can create a new organisation and log in through both generated links', ['app_url'], (env) => {

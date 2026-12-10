@@ -51,8 +51,9 @@ describe('VoteEasy account validation and regular user settings', () => {
                 logout()
                 login(env.app_url, name, token, 'accountPassword')
             }
+            const displayName = `Jörg, Müller / Team \\ & <Planung> "A" 'B'`
             cy.visit(env.app_url + '/settings/changeName?lang=de')
-            cy.get('#name').clear().type('Regular display name')
+            cy.get('#name').clear().type(displayName, { parseSpecialCharSequences: false })
             cy.get('input[type="submit"]').click()
             cy.contains('Ihr Benutzername wurde angepasst.')
             cy.visit(env.app_url + '/settings/changePassword?lang=de')
@@ -64,7 +65,9 @@ describe('VoteEasy account validation and regular user settings', () => {
             logout()
             login(env.app_url, name, token, 'accountPassword', 'failure')
             login(env.app_url, name, token, 'changedPassword')
-            cy.contains('Eingeloggt als: ' + token + ' / Regular display name')
+            cy.contains('Eingeloggt als: ' + token + ' / ' + displayName).should('be.visible')
+            cy.visit(env.app_url + '/settings/changeName?lang=de')
+            cy.get('#name').should('have.value', displayName)
             logout()
         })
     })

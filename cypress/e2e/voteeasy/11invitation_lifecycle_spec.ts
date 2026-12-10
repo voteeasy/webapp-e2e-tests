@@ -12,6 +12,13 @@ describe('VoteEasy invitation lifecycle', () => {
         createTestTenant(env, name, password)
         invitationToken(env.app_url).then((token) => {
             assertInvitationStats(50, 0, 0)
+            cy.get('head link[href$="/css/gatherings-print.css"]').should('have.attr', 'media', 'print')
+            cy.get('.navbar .nav-item.active > .nav-link').should('have.length', 1)
+                .and('have.id', 'navbarDropdownAdmin').and('have.css', 'font-weight', '600')
+            cy.get('button[data-token]').first().click()
+            cy.get('.tooltip.show').should('be.visible')
+            cy.get('.tooltip.show .tooltip-inner').should('not.be.empty')
+            cy.get('.tooltip.show').should('not.exist')
             // 2. Redeem one token and verify that usable and redeemed counts change.
             logout()
             registerToken(env.app_url, token, password)
@@ -61,10 +68,13 @@ describe('VoteEasy invitation lifecycle', () => {
     voteEasyIt('Reject disabled tokens and allow reactivated tokens', [...tenantAdminKeys], (env) => {
         tenant = 'disabledToken' + Date.now()
         const name = tenant
-        // 1. Disable one unused token.
+        // 1. Disable one unused token and verify that the switch changes shape as well as colour.
         createTestTenant(env, name, password)
         invitationToken(env.app_url).then((token) => {
+            const switchIcon = () => cy.contains('tbody tr', token).find('form[action*="/toggle/"] button i')
+            switchIcon().should('have.class', 'fa-toggle-on').and('have.class', 'text-success')
             cy.contains('tbody tr', token).find('button.btn-outline-primary').click()
+            switchIcon().should('have.class', 'fa-toggle-off').and('have.class', 'text-danger')
             logout()
             // 2. A disabled token must not create an account.
             registerToken(env.app_url, token, password, 'failure')
@@ -73,6 +83,7 @@ describe('VoteEasy invitation lifecycle', () => {
             cy.visit(env.app_url + '/settings/invitation/?lang=de')
             cy.contains('tbody tr', token).find('button.btn-outline-primary').click()
             assertInvitationStats(50, 0, 0)
+            switchIcon().should('have.class', 'fa-toggle-on').and('have.class', 'text-success')
             logout()
             registerToken(env.app_url, token, password)
         })

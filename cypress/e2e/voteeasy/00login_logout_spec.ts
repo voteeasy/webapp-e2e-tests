@@ -14,6 +14,29 @@ describe('VoteEasy login and access control', () => {
     voteEasyIt('Perform login/logout as regular user', [...regularKeys], (env) => {
         login(env.app_url, env.tenant, env.regular_user, env.regular_pw)
         cy.get('#adminmenu').should('not.exist')
+        cy.get('[data-cy="welcome-section"]').should(($sections) => {
+            expect($sections).to.have.length(3)
+            const sections = $sections.toArray()
+            const view = sections[0].ownerDocument.defaultView!
+            const background = view.getComputedStyle(sections[0]).backgroundColor
+            expect(background).not.to.be.oneOf(['transparent', 'rgba(0, 0, 0, 0)'])
+            expect(background).not.to.eq(view.getComputedStyle(sections[0].closest('body')!).backgroundColor)
+            sections.forEach((section, index) => {
+                expect(view.getComputedStyle(section).backgroundColor).to.eq(background)
+                const heading = section.querySelector('h1')!
+                const icon = section.querySelector('.welcome-icon i')!
+                const text = section.querySelector('p.lead')!
+                expect(heading.textContent?.trim()).not.to.be.empty
+                const iconBox = icon.getBoundingClientRect()
+                expect(iconBox.height, 'rendered welcome icon').to.be.greaterThan(0)
+                expect(iconBox.top - heading.getBoundingClientRect().bottom, 'space above icon').to.be.at.least(16)
+                expect(text.getBoundingClientRect().top - iconBox.bottom, 'space below icon').to.be.at.least(16)
+                if (index > 0) {
+                    expect(section.getBoundingClientRect().top, 'space between welcome sections')
+                        .to.be.greaterThan(sections[index - 1].getBoundingClientRect().bottom)
+                }
+            })
+        })
         assertSessionPersists(env.app_url)
         logout()
         cy.url().should('include', '/login?success')
@@ -71,8 +94,19 @@ describe('VoteEasy login and access control', () => {
     })
 
     voteEasyIt('Verify formal links on login page', ['app_url'], (env) => {
+        cy.viewport(1280, 900)
         cy.visit(env.app_url + '?lang=de')
         cy.url().should('include', '/login')
+        cy.get('.public-form-content').should(($form) => {
+            const { top, bottom, left, right } = $form[0].getBoundingClientRect()
+            const viewport = $form[0].ownerDocument.defaultView!
+            expect(top, 'space above the login form').to.be.at.least(40)
+            expect((top + bottom) / 2, 'vertical centre').to.be.closeTo(viewport.innerHeight / 2, 2)
+            expect((left + right) / 2, 'horizontal centre').to.be.closeTo(viewport.innerWidth / 2, 2)
+        })
+        cy.get('#organisation').should(($input) => {
+            expect($input[0].getBoundingClientRect().width, 'full-width desktop login field').to.be.at.least(800)
+        })
         cy.contains('Zurück zur Webseite')
         cy.contains('Impressum/ Datenschutz')
         assertExternalLinks(false)

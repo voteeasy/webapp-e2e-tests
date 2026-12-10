@@ -515,12 +515,12 @@ test('gathering workflow selects its own meeting and proposal instead of list po
     h.load('cypress/e2e/voteeasy/01admin_gathering_spec.js')
     h.tests[0].run()
     h.pending.shift()()
-    const title = h.calls.find((call) => call.method === 'type' && call.args[0].startsWith('E2E gathering ')).args[0]
+    const title = h.calls.find((call) => call.method === 'type' && /^E2E \d+ – Sitzung,/.test(call.args[0])).args[0]
     const proposal = h.calls.find((call) => call.method === 'type' && call.args[0].startsWith('VP1')).args[0]
     assert.ok(!h.calls.some((call) => ['first', 'last'].includes(call.method)))
     const agenda = h.calls.find((call) => call.method === 'type' && call.args[0].startsWith('Top 1,')).args[0]
     const option = h.calls.find((call) => call.method === 'type' && call.args[0].startsWith('Enthaltung,')).args[0]
-    for (const value of [agenda, option]) {
+    for (const value of [title, agenda, option]) {
         assert.ok(value.includes(','))
         assert.ok(value.includes('/'))
         assert.ok(value.includes('\\'))
@@ -613,9 +613,9 @@ test('all VoteEasy tests load declared keys without environment access during re
     values.tenant = 'Fake Tenant & Co'
     const h = harness(values)
     const specs = fs.readdirSync(path.join(output, 'cypress/e2e/voteeasy'))
-    assert.equal(specs.length, 23)
+    assert.equal(specs.length, 24)
     specs.forEach((spec) => h.load('cypress/e2e/voteeasy/' + spec))
-    assert.equal(h.tests.length, 61)
+    assert.equal(h.tests.length, 62)
     assert.equal(h.calls.length, 0)
     for (const registered of h.tests) {
         assert.ok(!Object.values(values).some((value) => registered.title.includes(value)))
