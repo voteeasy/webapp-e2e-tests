@@ -1,6 +1,6 @@
 # webapp-e2e-tests
 
-End-to-end tests for the VoteEasy web application.
+End-to-end test suite of the VoteEasy web application.
 
 # Installation instructions
 
@@ -90,9 +90,8 @@ outside this project.
 
 ### Multi-user voting coverage
 
-`14multiuser_voting_spec.ts` uses both seeded regular accounts in the configured
-`tenant`, together with that organisation's administrator. Configure
-`another_regular_user` and `another_regular_pw` as shown in the template.
+`14multiuser_voting_spec.ts` uses two seeded regular accounts in the configured
+`tenant`, together with that organisation's administrator.
 
 The spec verifies exact vote distributions across two proposals, duplicate-vote
 protection after a fresh login, result visibility after closing, meeting-specific
@@ -101,6 +100,8 @@ proposal administration by regular users. It creates uniquely named meetings
 and removes only those meetings in `afterEach`, including after a failed test.
 The seeded accounts are neither changed nor deleted. Meeting participation
 history may be created as part of these workflows.
+
+### Test helpers
 
 The VoteEasy specs and Cypress support files use TypeScript. Shared workflows
 in `cypress/support/voteeasy.ts` handle login/logout, organisation creation and
@@ -159,6 +160,8 @@ A local configuration is required to run the VoteEasy tests. Create your own
 URL, tenants and credentials before running the tests. Cypress displays a
 startup warning if the file is missing.
 
+### Automatic configuration checks before test runs
+
 When the local file exists, Cypress also compares its top-level keys with
 `cypress.env.json.example` during startup, before any specs run. A warning lists
 missing and unexpected keys in sorted order, without printing configuration
@@ -184,10 +187,7 @@ All existing keys in `cypress.env.json.example` remain supported, including
 Use CI secrets/environment variables for passwords rather than CLI arguments.
 Precedence: config `env` < `cypress.env.json` < environment variables < `--env`.
 
-The URL-parameter login test uses the configured regular account, with URL
-encoding for the parameter values. Negative tests intentionally retain invalid
-users/tokens, and tenant workflows create temporary accounts with their own
-test credentials. Cypress screenshots/videos and URLs may still contain
+Cypress screenshots/videos and URLs may still contain
 sensitive data; do not publish artefacts without checking them.
 
 Run the VoteEasy tests against the configured application using Firefox:
@@ -215,7 +215,7 @@ selection.
 ## GitHub Actions
 
 The workflow in `.github/workflows/checks.yml` runs on pushes and pull requests
-and can also be started manually. It uses Node.js 24 and runs the following
+and can also be started manually. It uses Node.js 26 and runs the following
 commands, with dependencies installed from the committed lockfile:
 
 ```sh
@@ -230,6 +230,4 @@ These checks do not require a running VoteEasy instance, a database,
 `cypress.env.json` or GitHub secrets. Cypress browser binary installation is
 skipped with `CYPRESS_INSTALL_BINARY=0`.
 
-This workflow checks the test project, not application behaviour. Full browser
-E2E tests still run separately against the local installation prepared by the
-external Docker setup.
+This workflow checks the test project, not application behaviour.
