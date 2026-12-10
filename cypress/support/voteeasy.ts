@@ -14,7 +14,7 @@ export interface VoteEasyEnv {
 }
 
 // Read only the values required by this test, not the entire secret configuration.
-export function voteEasyIt<K extends keyof VoteEasyEnv>(
+export function voteEasyIt<K extends Extract<keyof VoteEasyEnv, string>>(
     title: string,
     keys: K[],
     test: (env: Pick<VoteEasyEnv, K>) => void,
