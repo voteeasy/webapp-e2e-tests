@@ -20,13 +20,13 @@ export function voteEasyIt<K extends Extract<keyof VoteEasyEnv, string>>(
     test: (env: Pick<VoteEasyEnv, K>) => void,
 ): void {
     it(title, () => {
-        cy.env<Pick<VoteEasyEnv, K>>(keys, { log: false }).then((env) => {
+        cy.env<any>(keys, { log: false }).then((env) => {
             keys.forEach((key) => {
                 if (typeof env[key] !== 'string' || env[key].length === 0) {
                     throw new Error(`Missing or invalid VoteEasy configuration: ${key}. Set it in cypress.env.json or via CYPRESS_${key}.`)
                 }
             })
-            test(env)
+            test(env as Pick<VoteEasyEnv, K>)
         })
     })
 }
