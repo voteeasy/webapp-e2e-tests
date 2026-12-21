@@ -16,6 +16,6 @@
     "typescript": "^7.0.2"
   },
   "allowScripts": {
-    "cypress@16.5.1": true
+    "cypress@16.6.0": true
   }
 }
